@@ -28,6 +28,10 @@ export default function ConnectModal({
   const [pairConnectPort, setPairConnectPort] = useState(''); // 配对后的连接端口（兜底：自动发现失败时手填）
   const [discovering, setDiscovering] = useState(false);   // mDNS 自动发现中
   const [discoverHint, setDiscoverHint] = useState('');    // 自动发现结果提示
+  // 局域网固定端口扫描（配合手机端「开启固定端口」）
+  const [scanningLan, setScanningLan] = useState(false);
+  const [lanHosts, setLanHosts] = useState([]);
+  const [lanHint, setLanHint] = useState('');
 
   const refresh = useCallback(async () => {
     if (!bridge) return;
@@ -159,6 +163,48 @@ export default function ConnectModal({
       }
     } catch (e) {
       setError(e.message || '开启失败');
+    }
+    setBusy('');
+  };
+
+  // 扫描局域网开放 5555 的设备（手机端需先用「开启固定端口」）
+  const scanLan = useCallback(async () => {
+    if (!bridge || scanningLan || busy) return;
+    setScanningLan(true);
+    setLanHint('');
+    setLanHosts([]);
+    setError('');
+    try {
+      const res = await bridge.wifiScanLan(5555);
+      if (res && res.ok) {
+        setLanHosts(res.hosts || []);
+        setLanHint(res.raw || `发现 ${(res.hosts || []).length} 台设备`);
+        setWifiPort('5555');
+      } else {
+        setLanHint((res && res.error) || '未发现设备');
+      }
+    } catch (e) {
+      setLanHint(e.message || '扫描失败');
+    }
+    setScanningLan(false);
+  }, [bridge, scanningLan, busy]);
+
+  // 连接扫描到的固定端口设备
+  const connectLanHost = async (host) => {
+    if (!bridge || busy) return;
+    setBusy(`__lan_${host}__`);
+    setError('');
+    try {
+      const res = await bridge.wifiConnect(host, 5555);
+      if (res && res.ok) {
+        showToast(`已连接 ${host}`, 'success');
+        onConnected(res);
+        onClose();
+      } else {
+        setError((res && res.error) || `连接 ${host} 失败，请确认手机已开启固定端口`);
+      }
+    } catch (e) {
+      setError(e.message || '连接失败');
     }
     setBusy('');
   };
@@ -426,6 +472,33 @@ export default function ConnectModal({
           {(error || listError) && (
             <div className="callout red"><AlertTriangle size={16} /><p>{error || listError}</p></div>
           )}
+
+          {/* Root 固定端口：手机端一键开启后，局域网扫描即连，免配对码免端口 */}
+          <div className="wifi-lan-card">
+            <div className="wifi-pair-head">
+              <span className="wifi-pair-ic"><Zap size={18} /></span>
+              <div>
+                <strong>Root 固定端口 · 一键扫描</strong>
+                <p>手机端点「开启固定端口」后，这里扫到就直接连——不用配对码、不用端口。</p>
+              </div>
+              <span className="tag tag-accent">最省事</span>
+            </div>
+            <button type="button" className="btn btn-primary btn-block" onClick={scanLan} disabled={!bridge || scanningLan || Boolean(busy)}>
+              {scanningLan ? <><Loader2 size={14} className="spin" /> 正在扫描局域网…</> : <><Wifi size={14} /> 扫描局域网设备</>}
+            </button>
+            {lanHint && <div className="wifi-lan-hint"><CircleCheck size={13} /> {lanHint}</div>}
+            {lanHosts.length > 0 && (
+              <div className="wifi-lan-hosts">
+                {lanHosts.map((h) => (
+                  <button type="button" key={h} className="wifi-lan-host" onClick={() => connectLanHost(h)} disabled={Boolean(busy)}>
+                    <Smartphone size={14} />
+                    <span>{h}</span>
+                    <em>{busy === `__lan_${h}__` ? '连接中…' : '连接'}</em>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Android 11+ 免数据线配对：彻底绕开 USB 口与「仅充电」问题 */}
           <div className="wifi-pair-card">

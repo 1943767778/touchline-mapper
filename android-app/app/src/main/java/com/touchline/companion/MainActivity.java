@@ -34,6 +34,11 @@ public class MainActivity extends Activity {
     private TextView tvConnPill, tvAboutVer, tvDiag;
     private ProgressBar barProgress;
 
+    // 固定端口（Root 免配对直连）
+    private AdbPortManager portManager;
+    private TextView tvPortStatus, tvPortInfo;
+    private Button btnPortEnable, btnPortRestore;
+
     // 云更新
     private UpdateManager update;
     private UpdateDialog updateDialog;
@@ -172,6 +177,16 @@ public class MainActivity extends Activity {
         appendLog("用途：root 授权 + AOA 免调试传输 + 内核驱动触控桥接");
         appendLog("点「启动桥接」查看分步进度；root 授权请在弹窗中点允许");
 
+        // 固定端口（Root 免配对直连，独立按钮）
+        portManager = new AdbPortManager();
+        tvPortStatus = findViewById(R.id.tvPortStatus);
+        tvPortInfo = findViewById(R.id.tvPortInfo);
+        btnPortEnable = findViewById(R.id.btnPortEnable);
+        btnPortRestore = findViewById(R.id.btnPortRestore);
+        btnPortEnable.setOnClickListener(v -> operateFixedPort(true));
+        btnPortRestore.setOnClickListener(v -> operateFixedPort(false));
+        refreshPortStatusAsync();
+
         findViewById(R.id.btnStart).setOnClickListener(v -> startBridge());
         findViewById(R.id.btnRoot).setOnClickListener(v -> testRoot());
         findViewById(R.id.btnClear).setOnClickListener(v -> { log.setLength(0); tvLog.setText(""); });
@@ -274,6 +289,54 @@ public class MainActivity extends Activity {
     protected void onPause() {
         try { unregisterReceiver(statusReceiver); } catch (IllegalArgumentException ignored) {}
         super.onPause();
+    }
+
+    /** 固定端口操作：enable=true 开启 5555，false 恢复默认。全部在子线程执行，UI 回主线程刷新。 */
+    private void operateFixedPort(final boolean enable) {
+        final Button active = enable ? btnPortEnable : btnPortRestore;
+        final Button other = enable ? btnPortRestore : btnPortEnable;
+        active.setEnabled(false);
+        other.setEnabled(false);
+        appendLog(enable ? "—— 开启固定端口 5555（root）——" : "—— 恢复 ADB 默认端口 ——");
+        tvPortStatus.setText(enable ? "◌ 正在开启…（如需授权请在弹窗点允许）" : "◌ 正在恢复…");
+        tvPortStatus.setTextColor(0xFFFFC36B);
+        pool.execute(() -> {
+            final AdbPortManager.Result r = enable ? portManager.enable(20000) : portManager.restore(20000);
+            runOnUiThread(() -> {
+                active.setEnabled(true);
+                other.setEnabled(true);
+                appendLog("[固定端口] " + r.message + (r.ip.isEmpty() ? "" : " · 本机 IP " + r.ip));
+                Toast.makeText(this, r.message, r.ok ? Toast.LENGTH_LONG : Toast.LENGTH_LONG).show();
+                applyPortStatus(r.ok, enable, r.ip, r.message);
+            });
+        });
+    }
+
+    /** 异步刷新固定端口状态（读运行时属性 + 本机 IP），不阻塞 UI、不主动触发 su 授权。 */
+    private void refreshPortStatusAsync() {
+        pool.execute(() -> {
+            final String port = portManager.currentPort();
+            final String ip = portManager.localIp();
+            runOnUiThread(() -> {
+                boolean on = String.valueOf(AdbPortManager.FIXED_PORT).equals(port);
+                applyPortStatus(on, on, ip, on ? "固定端口已开启" : "");
+            });
+        });
+    }
+
+    /** 根据状态刷新固定端口卡片文案。 */
+    private void applyPortStatus(boolean ok, boolean enabled, String ip, String message) {
+        if (enabled) {
+            tvPortStatus.setText(ok ? "● 固定端口已开启 · 5555" : "○ 未开启 / 设置未生效");
+            tvPortStatus.setTextColor(ok ? 0xFF4FCEA6 : 0xFFFFC36B);
+            tvPortInfo.setText(ok
+                    ? "电脑端：无线/局域网 → 填 IP " + (ip.isEmpty() ? "（本机 IP 未获取）" : ip) + " · 端口 5555 → 连接\n本机 IP：" + (ip.isEmpty() ? "未获取" : ip)
+                    : (message.isEmpty() ? "点「开启固定端口」，root 授权后即可免配对直连。" : message));
+        } else {
+            tvPortStatus.setText(ok ? "○ 已恢复默认 · 仅 USB 调试" : "◌ 未开启");
+            tvPortStatus.setTextColor(0xFF748095);
+            tvPortInfo.setText("电脑端填下面的 IP，端口 5555，即可免配对直连。\n本机 IP：" + (ip.isEmpty() ? "未获取" : ip));
+        }
     }
 
     /** 连通性自检：Root / AOA / touchlined / 更新通道 四项 */

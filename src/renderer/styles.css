@@ -1308,6 +1308,26 @@ body { font-size: 14px; }
   background: linear-gradient(135deg, rgba(108, 140, 255, 0.1), rgba(255, 255, 255, 0.02));
   border: 1px solid rgba(108, 140, 255, 0.26);
 }
+/* Root 固定端口 · 一键扫描卡 */
+.wifi-lan-card {
+  margin-top: 14px; padding: 16px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(79, 206, 166, 0.09), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(79, 206, 166, 0.24);
+}
+.wifi-lan-card .wifi-pair-ic { color: var(--mint); background: rgba(79, 206, 166, 0.14); box-shadow: inset 0 0 0 1px rgba(79, 206, 166, 0.24); }
+.wifi-lan-card .btn-block { margin-top: 12px; }
+.wifi-lan-hint { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11px; color: var(--mint); }
+.wifi-lan-hosts { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+.wifi-lan-host {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px;
+  border-radius: 10px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.03);
+  color: var(--text); cursor: pointer; font-size: 12px; font-family: var(--mono, monospace); text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+.wifi-lan-host:hover:not(:disabled) { border-color: var(--mint); background: rgba(79, 206, 166, 0.08); }
+.wifi-lan-host span { flex: 1; }
+.wifi-lan-host em { font-style: normal; color: var(--mint); font-size: 11px; }
+.wifi-lan-host:disabled { opacity: 0.6; cursor: default; }
 .wifi-pair-head { display: flex; gap: 12px; align-items: flex-start; }
 .wifi-pair-ic {
   width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center;

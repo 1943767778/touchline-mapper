@@ -168,6 +168,10 @@ test('compareVersion：三段版本比较（含 v 前缀）', () => {
   assert.equal(updater.compareVersion('2.0.0', '1.9.9'), 1);
 });
 
+test('adb 导出局域网固定端口扫描接口', () => {
+  assert.equal(typeof adb.scanLanDevices, 'function', '缺少 scanLanDevices');
+});
+
 test('更新器导出代理/测速/清理接口', () => {
   for (const fn of ['setupUpdater', 'checkForUpdates', 'downloadUpdate', 'installUpdate', 'revealDownload', 'testProxies', 'getProxyConfig', 'cleanupStalePackages']) {
     assert.equal(typeof updater[fn], 'function', `缺少 ${fn}`);

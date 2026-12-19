@@ -1,7 +1,7 @@
 {
   "name": "touchline",
   "productName": "Touchline 触线",
-  "version": "1.0.4",
+  "version": "1.0.6",
   "description": "键鼠到指尖的低延迟安卓映射器 — ADB + Root + TwT 内核驱动触控",
   "main": "electron/main.cjs",
   "homepage": "https://github.com/1943767778/touchline-mapper",
@@ -45,13 +45,12 @@
       "repo": "touchline-mapper",
       "releaseType": "release"
     },
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ],
-      "artifactName": "Touchline-${version}-${arch}.${ext}"
-    },
+  "win": {
+    "target": [
+      "nsis"
+    ],
+    "artifactName": "Touchline-${version}-${arch}.${ext}"
+  },
     "mac": {
       "target": [
         "dmg",

@@ -290,6 +290,75 @@ async function disconnectWifi(adbPath, target) {
   return { ok: res.ok, raw: `${res.stdout}\n${res.stderr}`.trim() };
 }
 
+/**
+ * 扫描本机所在 /24 网段中开放指定 TCP 端口的主机（用于发现已开启固定端口 5555 的手机）。
+ * 只做 TCP connect 探测，不读写设备、不改动任何分区。
+ * @returns {Promise<{ok:boolean, subnets:string[], hosts:string[], raw:string}>}
+ */
+async function scanLanDevices(port = 5555) {
+  const os = require('node:os');
+  const net = require('node:net');
+  const targetPort = Number(port) || 5555;
+
+  // 1) 收集本机所有私网 IPv4 的 /24 网段
+  const subnets = new Set();
+  const ifaces = os.networkInterfaces();
+  for (const name of Object.keys(ifaces)) {
+    for (const info of ifaces[name] || []) {
+      if (info.family !== 'IPv4' || info.internal) continue;
+      const ip = info.address;
+      if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) {
+        subnets.add(ip.split('.').slice(0, 3).join('.'));
+      }
+    }
+  }
+  const list = [...subnets];
+  if (!list.length) return { ok: false, subnets: [], hosts: [], raw: '未检测到本机私网网段，请确认已连接 Wi-Fi/局域网' };
+
+  // 2) 并发 TCP 探测每个网段的 1-254
+  const tasks = [];
+  for (const sub of list) {
+    for (let i = 1; i <= 254; i++) {
+      tasks.push(`${sub}.${i}`);
+    }
+  }
+
+  const open = [];
+  const CONCURRENCY = 64;
+  let cursor = 0;
+  const probe = (host) => new Promise((resolve) => {
+    const socket = new net.Socket();
+    let done = false;
+    const finish = (hit) => {
+      if (done) return;
+      done = true;
+      try { socket.destroy(); } catch {}
+      if (hit) open.push(host);
+      resolve();
+    };
+    socket.setTimeout(1200);
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', () => finish(false));
+    try { socket.connect(targetPort, host); } catch { finish(false); }
+  });
+  const worker = async () => {
+    while (cursor < tasks.length) {
+      const host = tasks[cursor++];
+      await probe(host);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, tasks.length) }, () => worker()));
+
+  open.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return {
+    ok: true,
+    subnets: list,
+    hosts: open,
+    raw: open.length ? `发现 ${open.length} 台设备开放 ${targetPort}` : `在 ${list.length} 个网段未发现开放 ${targetPort} 的设备`,
+  };
+}
+
 function getFreePort() {
   const net = require('node:net');
   return new Promise((resolve, reject) => {
@@ -306,5 +375,5 @@ function getFreePort() {
 module.exports = {
   run, resolveAdb, parseDevices, getDeviceInfo, checkRoot, getFreePort, spawn,
   getWifiIp, enableTcpip, connectWifi, disconnectWifi, pairWifi, findAdbInPlatformDirs,
-  listMdnsServices, discoverPairTarget, discoverConnectTarget, findWifiDevice,
+  listMdnsServices, discoverPairTarget, discoverConnectTarget, findWifiDevice, scanLanDevices,
 };

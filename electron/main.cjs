@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process');
 const {
   resolveAdb, run, parseDevices, getDeviceInfo,
   getWifiIp, enableTcpip, connectWifi, disconnectWifi, pairWifi,
-  listMdnsServices, discoverPairTarget, discoverConnectTarget, findWifiDevice,
+  listMdnsServices, discoverPairTarget, discoverConnectTarget, findWifiDevice, scanLanDevices,
 } = require('./adb.cjs');
 const { TouchService } = require('./touch-service.cjs');
 const { MirrorService, SCRCPY_VERSION } = require('./mirror-service.cjs');
@@ -389,6 +389,19 @@ function registerIpc() {
     appLog(res.ok ? 'ok' : 'warn', 'wifi', res.ok ? `已连接无线设备 ${h}:${p}` : `无线连接失败：${res.raw}`);
     if (!res.ok) return { ok: false, error: res.raw || '无法连接，请确认 IP 正确、设备已开启无线调试且在同一局域网' };
     return await connectDevice(res.serial);
+  });
+
+  // 扫描局域网中已开启固定端口（默认 5555）的设备 —— 配合手机端「开启固定端口」
+  ipcMain.handle('wifi:scanLan', async (_e, { port } = {}) => {
+    const p = Number(port) || 5555;
+    appLog('info', 'wifi', `正在扫描局域网开放 ${p} 端口的设备…`);
+    const res = await scanLanDevices(p);
+    if (!res.ok) {
+      appLog('warn', 'wifi', `局域网扫描失败：${res.raw}`);
+      return { ok: false, error: res.raw, subnets: res.subnets, hosts: [] };
+    }
+    appLog('ok', 'wifi', res.raw);
+    return { ok: true, hosts: res.hosts, subnets: res.subnets, port: p, raw: res.raw };
   });
 
   // 扫描 mDNS：自动发现配对服务的 IP:端口（用户在手机上只需给出配对码）

@@ -13,7 +13,7 @@ const { TouchService } = require('./touch-service.cjs');
 const { MirrorService, SCRCPY_VERSION } = require('./mirror-service.cjs');
 const {
   setupUpdater, scheduleSilentCheck, checkForUpdates,
-  downloadUpdate, installUpdate, getStatus: getUpdateStatus,
+  downloadUpdate, installUpdate, revealDownload, getStatus: getUpdateStatus,
   testProxies, getProxyConfig, cleanupStalePackages,
 } = require('./updater.cjs');
 
@@ -607,6 +607,7 @@ function registerIpc() {
     appLog('info', 'update', '安装更新并重启…');
     return installUpdate();
   });
+  ipcMain.handle('update:reveal', async () => revealDownload());
   ipcMain.handle('update:status', async () => getUpdateStatus());
   // 代理配置读取 / 连通性测速 / 手动清理无用更新包
   ipcMain.handle('update:proxy', async () => getProxyConfig());

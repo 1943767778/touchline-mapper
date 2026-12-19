@@ -3,6 +3,8 @@ package com.touchline.companion;
 import android.app.Dialog;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.Window;
 import android.widget.Button;
@@ -104,11 +106,14 @@ public class UpdateDialog extends Dialog {
         return sb.toString();
     }
 
-    /** 由 MainActivity 的更新回调统一驱动弹窗状态 */
-    private final UpdateManager.Listener listenerBridge = (p, detail, percent) -> render(p, detail, percent);
+    /** 由 MainActivity 的更新回调统一驱动弹窗状态；强制切主线程，防止子线程碰 UI 崩溃 */
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private final UpdateManager.Listener listenerBridge = (p, detail, percent) ->
+            uiHandler.post(() -> render(p, detail, percent));
 
     public void render(String p, String detail, int percent) {
         this.phase = p;
+        // 下载进度详情（含字节数/速度）在弹窗内同步显示
         tvStatus.setText(detail);
         switch (p) {
             case "downloading":

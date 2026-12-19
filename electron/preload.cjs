@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('touchline', {
   updateCheck: () => invoke('update:check'),
   updateDownload: () => invoke('update:download'),
   updateInstall: () => invoke('update:install'),
+  updateReveal: () => invoke('update:reveal'),
   updateStatus: () => invoke('update:status'),
   updateProxy: () => invoke('update:proxy'),
   updateProxyTest: () => invoke('update:proxyTest'),

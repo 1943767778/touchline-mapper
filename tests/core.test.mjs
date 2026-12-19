@@ -169,7 +169,22 @@ test('compareVersion：三段版本比较（含 v 前缀）', () => {
 });
 
 test('更新器导出代理/测速/清理接口', () => {
-  for (const fn of ['setupUpdater', 'checkForUpdates', 'downloadUpdate', 'installUpdate', 'testProxies', 'getProxyConfig', 'cleanupStalePackages']) {
+  for (const fn of ['setupUpdater', 'checkForUpdates', 'downloadUpdate', 'installUpdate', 'revealDownload', 'testProxies', 'getProxyConfig', 'cleanupStalePackages']) {
     assert.equal(typeof updater[fn], 'function', `缺少 ${fn}`);
   }
+});
+
+test('更新事件 payload 是状态对象而非 channel 字符串（防双重打包回归）', () => {
+  // 复现曾经的 bug：main.cjs 传入 (data)=>send('tl:update',data)，
+  // 若 updater 内 emit 又调 send('tl:update', payload)，前端会收到字符串 'tl:update'。
+  const received = [];
+  // setupUpdater 内部会 emit('idle')，注入的 sendFn 收到的第一个参数应是有 phase 的对象
+  updater.setupUpdater((payload) => received.push(payload), () => ({}), () => {});
+  assert.ok(received.length >= 1, 'setupUpdater 应发出初始状态事件');
+  const first = received[0];
+  assert.equal(typeof first, 'object', 'payload 必须是对象，不能是 channel 字符串');
+  assert.notEqual(first, 'tl:update');
+  assert.equal(first.phase, 'idle');
+  assert.ok('version' in first, 'payload 应带 version 字段');
+  assert.ok('proxy' in first, 'payload 应带 proxy 配置');
 });

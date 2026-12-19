@@ -29,7 +29,10 @@ let downloadedFile = '';      // 最新已下载的安装包绝对路径
 
 function emit(phase, extra = {}) {
   lastState = { phase, version: currentVersion(), ...extra };
-  if (send) send('tl:update', { ...lastState, proxy: getProxyConfig() });
+  // sendFn 在 main.cjs 里已绑定 channel：(data) => send('tl:update', data)
+  // 这里只传 payload，切勿再传一次 channel，否则前端收到的是字符串 'tl:update'
+  // 而非状态对象，导致 phase 永远读不到 'downloading'、进度条不渲染。
+  if (send) send({ ...lastState, proxy: getProxyConfig() });
 }
 
 /* --------------------------- 代理配置 --------------------------- */
@@ -79,7 +82,8 @@ function httpGet(url, { timeout = 20000, headers = {}, onProgress = null } = {})
         res.on('data', (c) => {
           chunks.push(c);
           received += c.length;
-          if (onProgress && total) onProgress({ received, total, percent: received / total * 100 });
+          // 即使没有 content-length 也推送：total=0 时前端显示已下载 MB 而非卡在 0%
+          if (onProgress) onProgress({ received, total, percent: total ? received / total * 100 : 0 });
         });
         res.on('end', () => resolve({ status, headers: res.headers, body: Buffer.concat(chunks) }));
         res.on('error', reject);
@@ -89,6 +93,72 @@ function httpGet(url, { timeout = 20000, headers = {}, onProgress = null } = {})
       req.end();
     };
     go(target);
+  });
+}
+
+/**
+ * 流式下载大文件到磁盘（边下边写 .part），带真实进度。
+ * 相比 httpGet 全缓存内存：内存占用低、进度实时、能看到文件在增长。
+ * onProgress({ received, total, percent, speed }) —— total 可能为 0（chunked）。
+ */
+function httpDownloadToFile(url, dest, { timeout = 180000, onProgress = null } = {}) {
+  return new Promise((resolve, reject) => {
+    let hops = 0;
+    const go = (u) => {
+      let parsed;
+      try { parsed = new URL(u); } catch (e) { return reject(new Error('URL 解析失败: ' + u)); }
+      const mod = parsed.protocol === 'https:' ? https : http;
+      const req = mod.request(u, {
+        method: 'GET',
+        headers: { 'User-Agent': 'Touchline-Updater/1.0', Accept: 'application/octet-stream' },
+      }, (res) => {
+        const status = res.statusCode || 0;
+        if (status >= 300 && status < 400 && res.headers.location) {
+          res.resume();
+          if (++hops > 5) return reject(new Error('重定向次数过多'));
+          return go(new URL(res.headers.location, u).toString());
+        }
+        if (status !== 200) {
+          res.resume();
+          return reject(new Error(`下载失败：HTTP ${status}`));
+        }
+        const total = Number(res.headers['content-length'] || 0);
+        let received = 0;
+        let lastTick = Date.now();
+        let lastBytes = 0;
+        let speed = 0;
+        const part = dest + '.part';
+        const out = fs.createWriteStream(part);
+        res.on('data', (c) => {
+          received += c.length;
+          const now = Date.now();
+          if (now - lastTick >= 500) {
+            speed = (received - lastBytes) / ((now - lastTick) / 1000);
+            lastTick = now; lastBytes = received;
+          }
+          if (onProgress) onProgress({
+            received, total, speed,
+            percent: total ? Math.min(100, received / total * 100) : 0,
+          });
+        });
+        res.on('error', (e) => { out.destroy(); try { fs.unlinkSync(part); } catch {} reject(e); });
+        out.on('error', (e) => { res.destroy(); try { fs.unlinkSync(part); } catch {} reject(e); });
+        res.pipe(out);
+        out.on('finish', () => {
+          try {
+            fs.renameSync(part, dest);
+            resolve({ status, size: received, path: dest });
+          } catch (e) {
+            try { fs.unlinkSync(part); } catch {}
+            reject(e);
+          }
+        });
+      });
+      req.setTimeout(timeout, () => req.destroy(new Error('下载超时，请切换代理通道重试')));
+      req.on('error', (e) => reject(e));
+      req.end();
+    };
+    go(url);
   });
 }
 
@@ -227,22 +297,39 @@ async function downloadUpdate() {
   }
   const target = path.join(updatesDir(), `Touchline-${cachedUpdate.version}-x64.exe`);
   try {
-    emit('downloading', { percent: 0, latest: cachedUpdate.version });
-    const res = await httpGet(proxiedUrl(cachedUpdate.url), {
-      timeout: 120000,
+    // 首帧就带上目标路径与预期总大小（来自 GitHub asset.size），进度条立即有据可依
+    emit('downloading', {
+      percent: 0, latest: cachedUpdate.version,
+      received: 0, total: Number(cachedUpdate.size) || 0, speed: 0, path: target,
+    });
+    const res = await httpDownloadToFile(proxiedUrl(cachedUpdate.url), target, {
+      timeout: 180000,
       onProgress: (p) => emit('downloading', {
-        percent: Math.round(p.percent), received: p.received, total: p.total, latest: cachedUpdate.version,
+        percent: p.total ? Math.round(p.percent) : 0,
+        // HTTP 层没给 content-length 时，用 GitHub API 记录的 asset.size 兜底
+        received: p.received,
+        total: p.total || Number(cachedUpdate.size) || 0,
+        speed: p.speed,
+        latest: cachedUpdate.version, path: target,
       }),
     });
-    if (res.status !== 200) return { ok: false, error: `下载失败：HTTP ${res.status}` };
-    fs.writeFileSync(target, res.body);
-    downloadedFile = target;
-    emit('downloaded', { available: true, latest: cachedUpdate.version, path: target });
-    return { ok: true, path: target, version: cachedUpdate.version, size: res.body.length };
+    downloadedFile = res.path;
+    emit('downloaded', {
+      available: true, latest: cachedUpdate.version, path: res.path,
+      received: res.size, total: res.size, percent: 100,
+    });
+    return { ok: true, path: res.path, version: cachedUpdate.version, size: res.size };
   } catch (e) {
     emit('error', { error: e.message });
     return { ok: false, error: e.message };
   }
+}
+
+/** 打开已下载安装包所在的文件夹（供界面「下载完成」后定位文件） */
+function revealDownload() {
+  if (!downloadedFile || !fs.existsSync(downloadedFile)) return { ok: false, error: '未找到已下载的安装包' };
+  shell.showItemInFolder(downloadedFile);
+  return { ok: true, path: downloadedFile };
 }
 
 function installUpdate() {
@@ -309,6 +396,6 @@ function getStatus() {
 }
 
 module.exports = {
-  setupUpdater, scheduleSilentCheck, checkForUpdates, downloadUpdate, installUpdate,
+  setupUpdater, scheduleSilentCheck, checkForUpdates, downloadUpdate, installUpdate, revealDownload,
   getStatus, testProxies, getProxyConfig, cleanupStalePackages, compareVersion,
 };

@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -43,9 +45,17 @@ public final class UpdateManager {
     private final Context app;
     /** 最近一次检查到的发行说明（供更新弹窗展示） */
     private volatile String latestNotes = "";
+    /** 主线程 Handler：所有 Listener 回调必须切回主线程，否则下载线程直接碰 UI 会抛 CalledFromWrongThreadException */
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public UpdateManager(Context c) {
         this.app = c.getApplicationContext();
+    }
+
+    /** 把状态回调投递到主线程执行（UI 控件只能在创建它的线程操作） */
+    private void emit(final Listener l, final String phase, final String detail, final int percent) {
+        if (l == null) return;
+        mainHandler.post(() -> l.onState(phase, detail, percent));
     }
 
     /** 最近一次检查到的版本号（供更新弹窗展示） */
@@ -136,7 +146,7 @@ public final class UpdateManager {
     /* ------------------------- 检查更新 ------------------------- */
     public void check(final Listener l) {
         POOL.execute(() -> {
-            l.onState("checking", "正在检查更新…", -1);
+            emit(l, "checking", "正在检查更新…", -1);
             HttpURLConnection conn = null;
             try {
                 conn = (HttpURLConnection) new URL(proxied(RELEASES_API)).openConnection();
@@ -146,7 +156,7 @@ public final class UpdateManager {
                 conn.setRequestProperty("User-Agent", "Touchline-Companion-Updater/1.0");
                 int code = conn.getResponseCode();
                 if (code != 200) {
-                    l.onState("error", "GitHub API 返回 " + code + "，可尝试切换更新通道", -1);
+                    emit(l,"error", "GitHub API 返回 " + code + "，可尝试切换更新通道", -1);
                     return;
                 }
                 JSONObject rel = new JSONObject(readText(conn.getInputStream()));
@@ -167,17 +177,17 @@ public final class UpdateManager {
                     }
                 }
                 if (latest.isEmpty() || url.isEmpty()) {
-                    l.onState("error", "更新信息不完整（缺少版本号或 APK 资产）", -1);
+                    emit(l,"error", "更新信息不完整（缺少版本号或 APK 资产）", -1);
                     return;
                 }
                 saveCandidate(latest, url, name);
                 if (compareVersion(latest, currentVersion()) > 0) {
-                    l.onState("available", "发现新版本 v" + latest + "（当前 v" + currentVersion() + "）", -1);
+                    emit(l,"available", "发现新版本 v" + latest + "（当前 v" + currentVersion() + "）", -1);
                 } else {
-                    l.onState("none", "已是最新 v" + currentVersion(), -1);
+                    emit(l,"none", "已是最新 v" + currentVersion(), -1);
                 }
             } catch (Exception e) {
-                l.onState("error", "检查失败：" + msg(e), -1);
+                emit(l,"error", "检查失败：" + msg(e), -1);
             } finally {
                 if (conn != null) conn.disconnect();
             }
@@ -214,54 +224,74 @@ public final class UpdateManager {
                     if (conn != null) conn.disconnect();
                 }
             }
-            l.onState("speed", sb.toString().trim(), -1);
+            emit(l, "speed", sb.toString().trim(), -1);
         });
     }
 
     /* ------------------------- 下载 ------------------------- */
     public void download(final Listener l) {
         if (!hasCandidate()) {
-            l.onState("error", "请先检查更新", -1);
+            emit(l, "error", "请先检查更新", -1);
             return;
         }
         POOL.execute(() -> {
             HttpURLConnection conn = null;
             InputStream in = null;
             FileOutputStream out = null;
+            File part = null;
             try {
-                l.onState("downloading", "正在下载 v" + candidateVersion() + "…", 0);
+                emit(l, "downloading", "正在连接更新服务器…", 0);
                 conn = (HttpURLConnection) new URL(proxied(candidateUrl())).openConnection();
                 conn.setConnectTimeout(20000);
                 conn.setReadTimeout(60000);
                 conn.setRequestProperty("User-Agent", "Touchline-Companion-Updater/1.0");
                 int code = conn.getResponseCode();
                 if (code != 200) {
-                    l.onState("error", "下载失败：HTTP " + code, -1);
+                    emit(l, "error", "下载失败：HTTP " + code, -1);
                     return;
                 }
                 File dir = updatesDir();
                 String name = candidateName().isEmpty() ? "touchline-" + candidateVersion() + ".apk" : candidateName();
                 File target = new File(dir, name);
+                part = new File(dir, name + ".part");
                 in = conn.getInputStream();
-                out = new FileOutputStream(target);
-                byte[] buf = new byte[8192];
+                out = new FileOutputStream(part);
+                byte[] buf = new byte[16384];
                 long total = conn.getContentLength();
                 long read = 0;
                 int n;
+                long lastPost = 0, lastBytes = 0;
                 while ((n = in.read(buf)) != -1) {
                     out.write(buf, 0, n);
                     read += n;
+                    long now = System.currentTimeMillis();
+                    // 每 200ms 或每 5% 才投递一次，避免下载线程高频 post 卡住主线程
                     int pct = total > 0 ? (int) (read * 100 / total) : -1;
-                    l.onState("downloading", "已下载 " + (read / 1024) + " KB", pct);
+                    boolean tick = (now - lastPost >= 200) || (total > 0 && pct >= lastBytes + 5);
+                    if (tick) {
+                        long speed = now > lastPost ? (read - lastBytes) * 1000 / Math.max(1, now - lastPost) : 0;
+                        String detail = "已下载 " + fmtSize(read) + (total > 0 ? " / " + fmtSize(total) : "")
+                                + (speed > 0 ? "  ·  " + fmtSize(speed) + "/s" : "");
+                        emit(l, "downloading", detail, pct);
+                        lastPost = now; lastBytes = pct >= 0 ? pct : lastBytes;
+                    }
                 }
                 out.flush();
-                l.onState("downloaded", "下载完成：" + name, 100);
+                out.close(); out = null;
+                if (target.exists() && !target.delete()) { /* 覆盖旧包 */ }
+                if (!part.renameTo(target)) {
+                    emit(l, "error", "下载完成但保存失败，请检查存储空间", -1);
+                    return;
+                }
+                part = null;
+                emit(l, "downloaded", "下载完成：" + name + "（" + fmtSize(read) + "）", 100);
             } catch (Exception e) {
-                l.onState("error", "下载失败：" + msg(e), -1);
+                emit(l, "error", "下载失败：" + msg(e), -1);
             } finally {
                 try { if (out != null) out.close(); } catch (Exception ignored) {}
                 try { if (in != null) in.close(); } catch (Exception ignored) {}
                 if (conn != null) conn.disconnect();
+                if (part != null && part.exists()) part.delete(); // 失败清理半成品
             }
         });
     }
@@ -327,4 +357,14 @@ public final class UpdateManager {
         String m = e.getMessage();
         return (m == null || m.isEmpty()) ? e.getClass().getSimpleName() : m;
     }
+
+    /** 字节数格式化：B / KB / MB */
+    private static String fmtSize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);
+        return String.format("%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    /** 已下载 APK 的保存目录（供界面提示「下载到哪儿了」） */
+    public String getDownloadsDir() { return updatesDir().getAbsolutePath(); }
 }

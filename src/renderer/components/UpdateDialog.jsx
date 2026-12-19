@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, Check, CheckCircle2, CloudDownload, Download, Info, Loader2,
+  ArrowRight, Check, CheckCircle2, CloudDownload, Download, FolderOpen, Info, Loader2,
   RefreshCw, ShieldCheck, Sparkles, X,
 } from 'lucide-react';
 
@@ -23,6 +23,14 @@ function notesToLines(raw) {
 }
 
 const MODE_LABEL = { builtin: '内置代理 ghgo.de5.net', custom: '自定义代理', direct: '直连 GitHub' };
+
+/** 字节数格式化：B / KB / MB */
+function fmtSize(n) {
+  const v = Number(n) || 0;
+  if (v < 1024) return `${v} B`;
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`;
+  return `${(v / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 /**
  * 全局更新弹窗：检查到新版本自动弹出，弹窗内完成「下载 → 安装」全流程。
@@ -72,6 +80,13 @@ export default function UpdateDialog({ updateState, setUpdateState, bridge, show
     bridge.updateInstall();
   };
 
+  const doReveal = () => {
+    if (!bridge || !bridge.updateReveal) return;
+    bridge.updateReveal().then((res) => {
+      if (res && !res.ok) showToast?.(res.error || '打开文件夹失败', 'warn');
+    }).catch(() => {});
+  };
+
   const notes = useMemo(() => notesToLines(updateState?.releaseNotes), [updateState?.releaseNotes]);
   if (!active) return null;
 
@@ -79,6 +94,10 @@ export default function UpdateDialog({ updateState, setUpdateState, bridge, show
   const downloaded = phase === 'downloaded';
   const errored = phase === 'error';
   const percent = Math.max(0, Math.min(100, Number(updateState?.percent) || 0));
+  const received = Number(updateState?.received) || 0;
+  const total = Number(updateState?.total) || 0;
+  const speed = Number(updateState?.speed) || 0;
+  const savePath = updateState?.path || '';
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="软件更新">
@@ -132,11 +151,27 @@ export default function UpdateDialog({ updateState, setUpdateState, bridge, show
               <strong>{percent}%</strong>
             </div>
             <div className="upd-progress"><span style={{ width: `${percent}%` }} /></div>
+            <div className="upd-progress-meta">
+              <span>{fmtSize(received)}{total ? ` / ${fmtSize(total)}` : ''}</span>
+              {speed > 0 && <span>{fmtSize(speed)}/s</span>}
+            </div>
+            {savePath && <div className="upd-savepath" title={savePath}>保存到：{savePath}</div>}
           </div>
         )}
 
         {downloaded && (
-          <div className="upd-done"><CheckCircle2 size={16} /> 已下载完成，安装后自动重启即可生效</div>
+          <div className="upd-done-wrap">
+            <div className="upd-done"><CheckCircle2 size={16} /> 已下载完成，安装后自动重启即可生效</div>
+            {savePath ? (
+              <button type="button" className="upd-reveal" onClick={doReveal} title={savePath}>
+                <FolderOpen size={13} /> 打开所在文件夹
+              </button>
+            ) : (
+              <button type="button" className="upd-reveal" onClick={doReveal}>
+                <FolderOpen size={13} /> 查看下载目录
+              </button>
+            )}
+          </div>
         )}
         {errored && (
           <div className="upd-error"><Info size={15} /> {updateState?.error || '更新失败，可切换代理后重试'}</div>

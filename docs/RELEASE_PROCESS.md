@@ -12,7 +12,9 @@
 | `package.json` | `version` | 电脑端版本，`app.getVersion()` 读取 |
 | `android-app/app/build.gradle` | `versionName` / `versionCode` | 安卓伴侣版本，`versionCode` 每次 +1 |
 
-**两者必须保持同一个版本号**（如都改到 `1.0.2`）。Release 的 tag 用 `v` + 该版本号。
+**两者必须保持同一个版本号**（如都改到 `1.0.3`）。Release 的 tag 用 `v` + 该版本号。
+
+> 版本号只改一处：`package.json` 的 `version`（桌面，经 `app.getVersion()` 自动呈现在界面）与 `android-app/app/build.gradle` 的 `versionName/versionCode`。**界面不得写死版本号**——桌面端所有版本展示都读 `app:info` 返回的真实版本，安卓端读 `PackageManager.getPackageInfo().versionName`。这样构建时改一次版本号，界面自动跟随，不会遗漏。
 
 ## 每次发布的完整步骤（缺一不可）
 

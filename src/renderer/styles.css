@@ -1082,7 +1082,10 @@ input[type='range']::-webkit-slider-thumb:hover { transform: scale(1.15); }
   .bento { gap: 14px; }
   .hero-float-tag.tag-top { left: -14px; }
   .hero-float-tag.tag-bottom { right: -10px; }
-  .mirror-side-hint { display: none; }
+  /* 窄屏不隐藏操作提示，改为默认折叠卡片、保留可点的开关按钮（hover/点击仍可展开） */
+  .mirror-side-hint { left: 14px; }
+  .mirror-side-hint .hint-card { max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; border-color: transparent; }
+  .mirror-side-hint:hover .hint-card { max-height: 260px; opacity: 1; }
 }
 
 @media (max-width: 1180px) {
@@ -1314,6 +1317,11 @@ body { font-size: 14px; }
   color: var(--text-2); background: rgba(0, 0, 0, 0.18); border: 1px solid var(--border);
 }
 .wifi-pair-guide b { color: var(--accent); font-weight: 700; }
+.wifi-discover-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.wifi-discover-hint {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600;
+  color: var(--ok, #5ee0c4);
+}
 .wifi-divider {
   display: flex; align-items: center; gap: 12px; margin: 18px 0 4px;
   font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
@@ -1523,12 +1531,14 @@ body { font-size: 14px; }
 .editor-stage.is-landscape .screen-surface { border-radius: 26px; }
 
 /* ---------------- 全屏预览：缩放 / 平移 / 横屏留边 / 提示折叠 ---------------- */
-/* 缩放平移视口：光标在空白处时抓手 */
-.mirror-viewport {
+/* 平移层：transform 只负责位移，光标在空白处时抓手 */
+.mirror-pan {
   transform-origin: center center;
   transition: transform 0.06s linear;
   will-change: transform;
 }
+/* 缩放层：zoom 由内联 style 控制，触发重新栅格化，缩放后文字保持清晰 */
+.mirror-viewport { transform-origin: center center; }
 .mirror-stage { overflow: hidden; cursor: default; }
 .mirror-stage:active { cursor: grabbing; }
 /* 横屏不铺满：限制宽度，四周留边便于缩放与拖动 */

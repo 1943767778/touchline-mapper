@@ -225,6 +225,65 @@ async function pairWifi(adbPath, host, port, code) {
   return { ok, target, raw, softFault };
 }
 
+/**
+ * 列出 mDNS 发现的 adb 服务（Android 11+ 无线调试会广播）。
+ * 返回 [{ name, host, port, type }]，type ∈ 'connect' | 'pairing'。
+ * 典型输出行：
+ *   adb-abbacd1234567890._adb-tls-connect._tcp  192.168.1.100  37315
+ *   adb-abbacd1234567890._adb-tls-pairing._tcp  192.168.1.100  41203
+ */
+async function listMdnsServices(adbPath) {
+  const res = await run(adbPath, ['mdns', 'services'], { timeout: 8000 });
+  const out = `${res.stdout}\n${res.stderr}`;
+  const services = [];
+  for (const raw of String(out).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || /^List of/i.test(line)) continue;
+    const m = /^(\S+)\s+(\d{1,3}(?:\.\d{1,3}){3})\s+(\d{2,5})/.exec(line);
+    if (!m) continue;
+    const name = m[1];
+    let type = '';
+    if (/adb-tls-connect|adb-connect|_adb-connect/i.test(name)) type = 'connect';
+    else if (/adb-tls-pairing|adb-pairing|_adb-pairing/i.test(name)) type = 'pairing';
+    if (!type) continue;
+    services.push({ name, host: m[2], port: Number(m[3]), type });
+  }
+  return { ok: res.ok || services.length > 0, services, raw: out.trim() };
+}
+
+/** 从 mDNS 服务里找配对目标（用于自动填入 IP + 配对端口，用户只需填配对码）。 */
+async function discoverPairTarget(adbPath) {
+  const res = await listMdnsServices(adbPath);
+  const pairs = res.services.filter((s) => s.type === 'pairing' && s.port);
+  if (!pairs.length) return { ok: false, raw: '未发现配对服务（请先在手机上打开「使用配对码配对设备」）' };
+  const p = pairs[0];
+  return { ok: true, host: p.host, port: p.port, target: `${p.host}:${p.port}`, count: pairs.length };
+}
+
+/** 从 mDNS 服务里找连接目标，优先匹配指定 host。 */
+async function discoverConnectTarget(adbPath, host = '') {
+  const res = await listMdnsServices(adbPath);
+  const connects = res.services.filter((s) => s.type === 'connect' && s.port);
+  if (!connects.length) return { ok: false, raw: 'mDNS 未发现无线调试连接服务' };
+  const t = connects.find((s) => !host || s.host === host) || connects[0];
+  return { ok: true, host: t.host, port: t.port, target: `${t.host}:${t.port}`, count: connects.length };
+}
+
+/** 从 adb devices 列表里找已授权的无线设备（serial 形如 ip:port）。 */
+async function findWifiDevice(adbPath, host = '') {
+  const res = await run(adbPath, ['devices', '-l'], { timeout: 10000 });
+  const devices = parseDevices(res.stdout);
+  const wifi = devices.filter(
+    (d) => /^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(d.serial) && d.state === 'device'
+  );
+  if (!wifi.length) return { ok: false, raw: 'adb devices 中未发现无线设备' };
+  const d = wifi.find((x) => !host || x.serial.startsWith(`${host}:`)) || wifi[0];
+  return {
+    ok: true, host: d.serial.split(':')[0], port: Number(d.serial.split(':')[1]),
+    target: d.serial, serial: d.serial,
+  };
+}
+
 /** 断开 Wi-Fi 设备（adb disconnect ip:port）。 */
 async function disconnectWifi(adbPath, target) {
   const res = await run(adbPath, ['disconnect', target], { timeout: 8000 });
@@ -247,4 +306,5 @@ function getFreePort() {
 module.exports = {
   run, resolveAdb, parseDevices, getDeviceInfo, checkRoot, getFreePort, spawn,
   getWifiIp, enableTcpip, connectWifi, disconnectWifi, pairWifi, findAdbInPlatformDirs,
+  listMdnsServices, discoverPairTarget, discoverConnectTarget, findWifiDevice,
 };

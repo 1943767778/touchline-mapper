@@ -25,7 +25,9 @@ export default function ConnectModal({
   const [pairCode, setPairCode] = useState('');
   const [pairInfo, setPairInfo] = useState('');
   const [pairDone, setPairDone] = useState('');            // 配对成功的主机 IP
-  const [pairConnectPort, setPairConnectPort] = useState(''); // 配对后的连接端口（手机「无线调试」主界面显示）
+  const [pairConnectPort, setPairConnectPort] = useState(''); // 配对后的连接端口（兜底：自动发现失败时手填）
+  const [discovering, setDiscovering] = useState(false);   // mDNS 自动发现中
+  const [discoverHint, setDiscoverHint] = useState('');    // 自动发现结果提示
 
   const refresh = useCallback(async () => {
     if (!bridge) return;
@@ -48,6 +50,32 @@ export default function ConnectModal({
     setBusy('');
     if (bridge) refresh();
   }, [open, bridge, refresh, env?.adb?.path]);
+
+  // mDNS 自动发现配对服务：自动填入 IP 与配对端口，用户只需输入配对码
+  const discover = useCallback(async (announce = false) => {
+    if (!bridge || !bridge.wifiDiscover) return;
+    setDiscovering(true);
+    try {
+      const res = await bridge.wifiDiscover();
+      if (res && res.ok && res.pair) {
+        if (!pairHost) setPairHost(res.pair.host);
+        if (!pairPort) setPairPort(String(res.pair.port));
+        setDiscoverHint(`已自动发现设备 ${res.pair.host}:${res.pair.port}，只需填入配对码即可`);
+        if (announce) showToast(`已自动发现设备 ${res.pair.host}`, 'success');
+      } else {
+        setDiscoverHint('');
+        if (announce) showToast('暂未自动发现设备，请手动填写 IP 与配对端口', 'info');
+      }
+    } catch (e) {
+      setDiscoverHint('');
+    }
+    setDiscovering(false);
+  }, [bridge, pairHost, pairPort, showToast]);
+
+  // 切到「无线」页时自动跑一次发现
+  useEffect(() => {
+    if (open && tab === 'wifi' && bridge) discover(false);
+  }, [open, tab, bridge]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -178,11 +206,22 @@ export default function ConnectModal({
     setPairInfo('');
     try {
       const res = await bridge.wifiPair(pairHost.trim(), Number(pairPort.trim()), pairCode.trim());
-      if (res && res.ok) {
+      if (res && res.ok && res.autoConnected) {
+        // 配对成功后已自动发现连接端口并完成连接，直接切换设备、关闭弹窗
+        setPairDone('');
+        setPairInfo('');
+        showToast('配对成功，已自动连接设备', 'success');
+        onConnected(res);
+        onClose();
+      } else if (res && res.ok && res.paired) {
+        // 配对成功但自动连接失败：保留手动输入连接端口作为兜底
         setPairDone(res.host);
-        setPairInfo(res.softFault
-          ? `已配对 ${res.host}（adb 报告了可忽略的状态异常）。直接在下方输入连接端口即可。`
-          : `已与 ${res.host} 完成配对。直接在下方输入连接端口，点「连接设备」即可。`);
+        setPairInfo('配对成功。自动发现连接端口失败，请在下方手动填入手机「无线调试」主界面显示的连接端口。');
+        setWifiHost(res.host);
+        showToast('配对完成，需手动输入连接端口', 'info');
+      } else if (res && res.ok) {
+        setPairDone(res.host);
+        setPairInfo(`已与 ${res.host} 完成配对，请在下方输入连接端口后连接。`);
         setWifiHost(res.host);
         showToast('配对完成，请输入连接端口', 'success');
       } else {
@@ -399,11 +438,17 @@ export default function ConnectModal({
               <span className="tag tag-accent">推荐</span>
             </div>
             <p className="wifi-pair-guide">
-              手机：<b>设置 → 开发者选项 → 无线调试 → 使用配对码配对设备</b>，会显示 IP、端口与 6 位配对码，填入下方即可。
+              手机：<b>设置 → 开发者选项 → 无线调试 → 使用配对码配对设备</b>，记下 6 位配对码即可。IP 与配对端口程序会自动抓取，配对成功后<b>自动连接，无需再输端口</b>。
             </p>
+            <div className="wifi-discover-row">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => discover(true)} disabled={!bridge || discovering || Boolean(busy)}>
+                <RefreshCw size={13} className={discovering ? 'spin' : ''} /> {discovering ? '正在发现…' : '自动发现设备'}
+              </button>
+              {discoverHint && <span className="wifi-discover-hint"><CircleCheck size={13} /> {discoverHint}</span>}
+            </div>
             <div className="wifi-form">
               <label className="wifi-field">
-                <span>IP 地址</span>
+                <span>IP 地址（自动或手填）</span>
                 <input className="text-input" value={pairHost} onChange={(e) => setPairHost(e.target.value)}
                   placeholder="192.168.1.100" spellCheck={false} />
               </label>
@@ -425,8 +470,8 @@ export default function ConnectModal({
 
             {pairDone && (
               <div className="pair-connect-step">
-                <div className="pair-connect-title"><span className="pair-step-dot" /> 第 2 步 · 连接设备</div>
-                <p>手机 <b>设置 → 开发者选项 → 无线调试</b> 主界面顶部显示的端口（不是刚才的配对端口），填入后连接：</p>
+                <div className="pair-connect-title"><span className="pair-step-dot" /> 备用 · 手动输入连接端口</div>
+                <p>通常配对后会自动连接。若自动发现失败，请查看手机 <b>设置 → 开发者选项 → 无线调试</b> 主界面顶部显示的端口（不是配对端口），填入后连接：</p>
                 <div className="wifi-form">
                   <label className="wifi-field">
                     <span>设备 IP（已配对）</span>

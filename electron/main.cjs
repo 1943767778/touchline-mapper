@@ -7,6 +7,7 @@ const { spawn } = require('node:child_process');
 const {
   resolveAdb, run, parseDevices, getDeviceInfo,
   getWifiIp, enableTcpip, connectWifi, disconnectWifi, pairWifi,
+  listMdnsServices, discoverPairTarget, discoverConnectTarget, findWifiDevice,
 } = require('./adb.cjs');
 const { TouchService } = require('./touch-service.cjs');
 const { MirrorService, SCRCPY_VERSION } = require('./mirror-service.cjs');
@@ -390,6 +391,53 @@ function registerIpc() {
     return await connectDevice(res.serial);
   });
 
+  // 扫描 mDNS：自动发现配对服务的 IP:端口（用户在手机上只需给出配对码）
+  ipcMain.handle('wifi:discover', async () => {
+    if (!adb.found) await refreshAdb(true);
+    if (!adb.found) return { ok: false, error: '未找到 adb' };
+    const res = await listMdnsServices(adb.path);
+    const pairs = res.services.filter((s) => s.type === 'pairing');
+    const connects = res.services.filter((s) => s.type === 'connect');
+    appLog('info', 'wifi', `mDNS 扫描：配对服务 ${pairs.length} 个，连接服务 ${connects.length} 个`);
+    return {
+      ok: res.ok, pairs, connects,
+      pair: pairs[0] || null,
+      connect: connects[0] || null,
+      raw: res.raw,
+    };
+  });
+
+  // 配对后自动连接：优先用 mDNS 发现的连接端口，其次用 adb devices 里已授权的无线设备
+  ipcMain.handle('wifi:autoConnect', async (_e, { host } = {}) => {
+    const h = String(host || '').trim();
+    if (!adb.found) await refreshAdb(true);
+    if (!adb.found) return { ok: false, error: '未找到 adb' };
+
+    // 1) 尝试 mDNS 发现连接端口（Android 11+ 配对成功后设备会广播 adb-tls-connect）
+    let disc = await discoverConnectTarget(adb.path, h);
+    let target = disc.ok ? disc.target : '';
+    let source = disc.ok ? 'mDNS' : '';
+
+    // 2) 回退：从 adb devices 里找已授权的无线设备
+    if (!target) {
+      const found = await findWifiDevice(adb.path, h);
+      if (found.ok) { target = found.target; source = '设备列表'; }
+    }
+
+    if (!target) {
+      return {
+        ok: false, auto: true, host: h,
+        error: '配对成功，但暂未发现连接端口。请在手机「无线调试」主界面查看 IP 与端口后手动连接。',
+      };
+    }
+
+    appLog('info', 'wifi', `自动发现连接端口（${source}）：${target}`);
+    const conn = await connectWifi(adb.path, target.split(':')[0], Number(target.split(':')[1]));
+    if (!conn.ok) return { ok: false, auto: true, host: h, target, error: conn.raw || '自动连接失败' };
+    appLog('ok', 'wifi', `自动连接成功：${target}`);
+    return await connectDevice(conn.serial);
+  });
+
   // Android 11+ 无线调试配对（adb pair）——完全免 USB 数据线
   ipcMain.handle('wifi:pair', async (_e, { host, port, code } = {}) => {
     const h = String(host || '').trim();
@@ -402,9 +450,26 @@ function registerIpc() {
     const res = await pairWifi(adb.path, h, p, code);
     appLog(res.ok ? 'ok' : 'warn', 'wifi', res.ok ? `配对成功：${h}:${p}` : `配对失败：${res.raw}`);
     if (!res.ok) return { ok: false, error: res.raw || '配对失败，请确认 IP、端口与 6 位配对码正确' };
-    // 配对成功后需用设备「无线调试」主界面显示的连接端口单独连接；此处仅回传主机地址，
-    // 连接端口由界面上的输入框决定（与配对端口通常不同）。
-    return { ok: true, host: h, raw: res.raw };
+    // 配对成功后自动发现连接端口并连接（用户不再需要手动输入一遍端口）
+    // mDNS 广播可能需要几百毫秒才出现，做一次短重试。
+    let autoRes = null;
+    for (let i = 0; i < 3 && !autoRes; i++) {
+      const disc = await discoverConnectTarget(adb.path, h);
+      const found = disc.ok ? disc : await findWifiDevice(adb.path, h);
+      if (!found.ok) { await new Promise((r) => setTimeout(r, 600)); continue; }
+      const target = found.target;
+      appLog('info', 'wifi', `配对成功，自动发现连接端口：${target}`);
+      const conn = await connectWifi(adb.path, target.split(':')[0], Number(target.split(':')[1]));
+      if (conn.ok) {
+        appLog('ok', 'wifi', `配对后自动连接成功：${target}`);
+        autoRes = await connectDevice(conn.serial);
+        if (autoRes && autoRes.ok) return { ...autoRes, autoConnected: true, connectTarget: target };
+      }
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    // 自动连接未成功：回传给界面，让用户手动填入连接端口（兜底）
+    return { ok: true, paired: true, host: h, autoFailed: true, raw: res.raw,
+      error: '配对成功，但暂未自动发现连接端口。可在下方手动填入「无线调试」主界面显示的连接端口。' };
   });
 
   ipcMain.handle('touch:send', async (_e, evt) => {

@@ -740,7 +740,8 @@ function SyntheticCanvas({ device, joystick, onStats, landscape = false }) {
     window.addEventListener('tl-demo-wheel', onWheel);
 
     const draw = (now) => {
-      const dt = Math.min(40, now - last);
+      const rawDt = now - last;
+      const dt = Number.isFinite(rawDt) ? Math.min(40, Math.max(0, rawDt)) : 16;
       last = now;
       t += dt / 1000;
       if (wheel.active) {

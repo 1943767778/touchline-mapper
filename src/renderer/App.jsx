@@ -96,7 +96,8 @@ export default function App() {
   const [info, setInfo] = useState(null);
   const [transfers, setTransfers] = useState([]);
   const [toasts, setToasts] = useState([]);
-  const [updateState, setUpdateState] = useState({ phase: 'idle', currentVersion: '1.0.0', enabled: false });
+  // 当前版本由软件自身提供（app:info 来自 app.getVersion()/package.json），此处不写死版本号
+  const [updateState, setUpdateState] = useState({ phase: 'idle', currentVersion: '', enabled: false });
 
   const mainRef = useRef(null);
   const pageRef = useRef(page);
@@ -159,7 +160,7 @@ export default function App() {
   useEffect(() => {
     if (bootLogged.current) return;
     bootLogged.current = true;
-    addLog('info', '系统', 'Touchline v1.0 已启动');
+    addLog('info', '系统', 'Touchline 已启动');
     if (!bridge) addLog('info', '系统', '浏览器预览环境：仅启用演示设备');
     addLog('ok', 'root', 'demo: Root 权限已授权：uid=0(root)');
     addLog('ok', 'driver', 'demo: TLP/1 握手成功：touchlined 1.0.0；driver_fd=42');
@@ -175,6 +176,8 @@ export default function App() {
       if (!alive || !d) return;
       setInfo(d);
       setEnv(d.env);
+      // 版本号以软件自身为准，界面一律显示真实版本，不写死
+      if (d.version) setUpdateState((prev) => ({ ...prev, currentVersion: d.version }));
       setSettings((prev) => ({ ...prev, ...d.settings }));
       if (d.env?.adb?.found) addLog('ok', '系统', `ADB 环境就绪：${d.env.adb.version}`);
       else addLog('warn', '系统', '未检测到 ADB：连接真实设备前请安装 platform-tools，或在「设置 → 连接与 ADB」中指定 adb 路径');
@@ -201,7 +204,11 @@ export default function App() {
       bridge.onTransfer((d) => pushTransfer(d)),
       bridge.onUpdate((u) => {
         if (!u) return;
-        setUpdateState((prev) => ({ ...prev, ...u }));
+        setUpdateState((prev) => ({
+          ...prev, ...u,
+          // updater 事件里带的是 version；以软件自身版本为准，不落回固定值
+          currentVersion: u.currentVersion || u.version || prev.currentVersion,
+        }));
         if (u.phase === 'available') showToast(`发现新版本 ${u.latest || ''}，已为你打开更新窗口`, 'info');
         else if (u.phase === 'downloaded') showToast('新版本已下载完成，点击「安装并重启」即可更新', 'success');
         else if (u.phase === 'error') addLog('error', '更新', u.error || '更新检查失败');

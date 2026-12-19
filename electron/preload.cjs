@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('touchline', {
   wifiEnable: (port) => invoke('wifi:enable', { port }),
   wifiConnect: (host, port) => invoke('wifi:connect', { host, port }),
   wifiPair: (host, port, code) => invoke('wifi:pair', { host, port, code }),
+  wifiDiscover: () => invoke('wifi:discover'),
+  wifiAutoConnect: (host) => invoke('wifi:autoConnect', { host }),
   touchSend: (evt) => invoke('touch:send', evt),
   touchKey: (code) => invoke('touch:key', { code }),
   touchProbe: () => invoke('touch:probe'),

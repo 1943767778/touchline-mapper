@@ -382,7 +382,7 @@ export default function SettingsPage({ settings, env, info, device, bridge, upda
             <div className="about-mark">TL</div>
             <div>
               <strong>Touchline 触线</strong>
-              <span>版本 {info?.version || '1.0.0'} · {info?.platform || '桌面预览'}</span>
+              <span>版本 v{updateState?.currentVersion || info?.version || '—'} · {info?.platform || '桌面预览'}</span>
             </div>
           </div>
           <div className="about-rows">
@@ -410,7 +410,7 @@ export default function SettingsPage({ settings, env, info, device, bridge, upda
           <div className="update-body">
             <div className="update-info">
               <div className="update-ver-row">
-                <span className="update-cur">当前版本 <strong>v{updateState?.currentVersion || info?.version || '1.0.0'}</strong></span>
+                <span className="update-cur">当前版本 <strong>v{updateState?.currentVersion || info?.version || '—'}</strong></span>
                 {updateState?.latest && updateState.latest !== (updateState?.currentVersion || info?.version) && (
                   <span className="update-latest">最新版本 <strong>v{updateState.latest}</strong></span>
                 )}

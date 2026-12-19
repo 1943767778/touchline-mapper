@@ -51,15 +51,19 @@ export default function MirrorOverlay({
 
   // 事件目标是否落在可交互画面内（画面内滚轮=滑动、拖动=触点，不做缩放平移）
   const onPhone = (t) => Boolean(t && t.closest && t.closest('.mirror-phone'));
+  // 交互控件（缩放条、导航、提示折叠等）不能被 stage 的 pointer capture 吞掉 click
+  const onControl = (t) => Boolean(
+    t && t.closest && t.closest('button, kbd, input, a, [role="toolbar"], .mirror-zoom, .mirror-rail, .mirror-side-hint')
+  );
 
   const onStageWheel = (e) => {
-    if (onPhone(e.target)) return; // 交给 PhoneCanvas 的滑动手势
+    if (onPhone(e.target) || onControl(e.target)) return; // 画面内交给滑动手势；控件上交给自身
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
     setView((v) => ({ ...v, scale: clampView(v.scale * factor) }));
   };
   const onStagePointerDown = (e) => {
-    if (e.button !== 0 || onPhone(e.target)) return;
+    if (e.button !== 0 || onPhone(e.target) || onControl(e.target)) return;
     const el = stageRef.current;
     if (el) { try { el.setPointerCapture(e.pointerId); } catch {} }
     panRef.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y };
@@ -143,20 +147,24 @@ export default function MirrorOverlay({
           </div>
         </div>
 
-        <div className="mirror-viewport" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
-          <PhoneFrame className={`mirror-phone ${landscape ? 'is-landscape-view' : ''}`} glow landscape={landscape}>
-            <PhoneCanvas
-              device={device}
-              interactive
-              emitTouch={emitTouch}
-              emitKey={emitKey}
-              joystick={joystick}
-              bridge={bridge}
-              onNeedFallback={onNeedFallback}
-              onStats={onStats}
-              landscape={landscape}
-            />
-          </PhoneFrame>
+        {/* 外层只做平移（transform），内层用 CSS zoom 缩放：zoom 触发重新栅格化，避免 transform scale 缩小时文字发虚。
+            PhoneCanvas 用 getBoundingClientRect 归一化坐标，zoom 下返回的是实际像素尺寸，触点映射依然准确。 */}
+        <div className="mirror-pan" style={{ transform: `translate(${view.x}px, ${view.y}px)` }}>
+          <div className="mirror-viewport" style={{ zoom: view.scale }}>
+            <PhoneFrame className={`mirror-phone ${landscape ? 'is-landscape-view' : ''}`} glow landscape={landscape}>
+              <PhoneCanvas
+                device={device}
+                interactive
+                emitTouch={emitTouch}
+                emitKey={emitKey}
+                joystick={joystick}
+                bridge={bridge}
+                onNeedFallback={onNeedFallback}
+                onStats={onStats}
+                landscape={landscape}
+              />
+            </PhoneFrame>
+          </div>
         </div>
 
         <div className="mirror-zoom glass" role="toolbar" aria-label="画面缩放">

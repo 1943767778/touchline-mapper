@@ -98,7 +98,7 @@ export default function UpdateDialog({ updateState, setUpdateState, bridge, show
         <div className="upd-version">
           <div className="upd-ver from">
             <span>当前版本</span>
-            <strong>v{updateState?.currentVersion || '1.0.0'}</strong>
+            <strong>v{updateState?.currentVersion || '—'}</strong>
           </div>
           <span className="upd-arrow"><ArrowRight size={18} /></span>
           <div className="upd-ver to">

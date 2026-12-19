@@ -6,10 +6,11 @@ const path = require('node:path');
 const https = require('node:https');
 const http = require('node:http');
 
-/** 在 Electron 外用占位版本，便于静态检查与单元测试 */
+/** 版本只有一个来源：Electron 用 app.getVersion()，其余环境读 package.json。绝不写死。 */
 function currentVersion() {
-  try { return app && typeof app.getVersion === 'function' ? app.getVersion() : '1.0.0'; }
-  catch { return '1.0.0'; }
+  try { if (app && typeof app.getVersion === 'function') return app.getVersion(); } catch {}
+  try { return require('../package.json').version || ''; } catch {}
+  return '';
 }
 
 const OWNER = '1943767778';

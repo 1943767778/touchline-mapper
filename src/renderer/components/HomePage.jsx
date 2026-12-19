@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import {
   ArrowRight, ArrowUpRight, Cpu, FolderUp, Gamepad2, Lock, Maximize2, Plug,
-  Radio, RotateCw, ShieldCheck, Sparkles, Stethoscope, Usb, Waves, Zap,
+  Radio, RotateCw, ShieldCheck, Sparkles, Stethoscope, Usb, Wifi, Waves, Zap,
 } from 'lucide-react';
 import { PhoneCanvas, PhoneFrame } from './PhoneCanvas.jsx';
 import { KeyCap, Sparkbars, Toggle, Dot } from './ui.jsx';
@@ -38,6 +38,7 @@ export default function HomePage({
   const events = demo ? metrics.events : touchStatus?.events || metrics.events || 0;
   const driverFd = demo ? touchStatus?.driverFd ?? 42 : touchStatus?.driverFd;
   const root = demo ? true : Boolean(touchStatus?.root);
+  const isWifi = !demo && device?.transport === 'wifi';
   const fps = demo ? 60 : mirrorStats?.fps || 0;
   const width = device?.videoWidth || device?.width || 0;
   const height = device?.videoHeight || device?.height || 0;
@@ -90,12 +91,12 @@ export default function HomePage({
                   <>
                     <span className={`pill ${demo ? 'pill-amber' : 'pill-accent'}`}>
                       <Dot tone={demo ? 'amber' : 'accent'} pulse={!demo} />
-                      {demo ? '演示模式' : '已连接 · USB'}
+                      {demo ? '演示模式' : isWifi ? '已连接 · WiFi' : '已连接 · USB'}
                     </span>
                     <span className={`pill ${root ? 'pill-soft' : 'pill-warn'}`}>
                       <ShieldCheck size={12} /> {root ? 'Root 已授权' : '未获取 Root'}
                     </span>
-                    <span className="pill pill-soft"><Usb size={12} /> ADB 通道</span>
+                    <span className="pill pill-soft">{isWifi ? <Wifi size={12} /> : <Usb size={12} />} {isWifi ? '无线 ADB' : 'ADB 通道'}</span>
                   </>
                 ) : (
                   <span className="pill pill-muted"><Plug size={12} /> 等待设备接入</span>

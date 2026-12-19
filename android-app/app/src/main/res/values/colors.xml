@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 设计令牌：对标桌面端冷靛蓝专业工具风（见 docs/DESIGN_SYSTEM_PROMPT.md） -->
+    <color name="bg">#07090E</color>
+    <color name="surface">#121620</color>
+    <color name="surface_top">#171C28</color>
+    <color name="surface_2">#0B0E15</color>
+    <color name="border">#222A38</color>
+    <color name="border_strong">#323C4E</color>
+    <color name="text">#F3F6F9</color>
+    <color name="text_2">#B3BCCB</color>
+    <color name="muted">#748095</color>
+    <color name="accent">#6C8CFF</color>
+    <color name="accent_press">#5A78E0</color>
+    <color name="accent_soft">#1B2440</color>
+    <color name="mint">#4FCEA6</color>
+    <color name="amber">#FFC36B</color>
+    <color name="red">#FF7D78</color>
+    <color name="violet">#9AA4FF</color>
+</resources>

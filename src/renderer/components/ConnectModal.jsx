@@ -24,6 +24,8 @@ export default function ConnectModal({
   const [pairPort, setPairPort] = useState('');
   const [pairCode, setPairCode] = useState('');
   const [pairInfo, setPairInfo] = useState('');
+  const [pairDone, setPairDone] = useState('');            // 配对成功的主机 IP
+  const [pairConnectPort, setPairConnectPort] = useState(''); // 配对后的连接端口（手机「无线调试」主界面显示）
 
   const refresh = useCallback(async () => {
     if (!bridge) return;
@@ -177,14 +179,44 @@ export default function ConnectModal({
     try {
       const res = await bridge.wifiPair(pairHost.trim(), Number(pairPort.trim()), pairCode.trim());
       if (res && res.ok) {
-        setPairInfo(`配对成功：${res.host}。请在下方填写手机「无线调试」主界面显示的连接端口后连接。`);
+        setPairDone(res.host);
+        setPairInfo(res.softFault
+          ? `已配对 ${res.host}（adb 报告了可忽略的状态异常）。直接在下方输入连接端口即可。`
+          : `已与 ${res.host} 完成配对。直接在下方输入连接端口，点「连接设备」即可。`);
         setWifiHost(res.host);
-        showToast('配对成功，现在可以连接了', 'success');
+        showToast('配对完成，请输入连接端口', 'success');
       } else {
         setError((res && res.error) || '配对失败');
       }
     } catch (e) {
       setError(e.message || '配对失败');
+    }
+    setBusy('');
+  };
+
+  // 配对完成后，用「无线调试」主界面显示的连接端口直接连接
+  const doPairConnect = async () => {
+    if (!bridge || busy) return;
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(pairDone.trim())) {
+      setError('配对信息已丢失，请重新配对');
+      return;
+    }
+    if (!/^\d{2,5}$/.test(pairConnectPort.trim())) {
+      setError('请输入手机「无线调试」主界面显示的连接端口');
+      return;
+    }
+    setBusy('__pair_connect__');
+    setError('');
+    try {
+      const res = await bridge.wifiConnect(pairDone.trim(), Number(pairConnectPort.trim()));
+      if (res && res.ok) {
+        onConnected(res);
+        onClose();
+      } else {
+        setError((res && res.error) || '连接失败，请确认端口是「无线调试」主界面显示的连接端口');
+      }
+    } catch (e) {
+      setError(e.message || '连接失败');
     }
     setBusy('');
   };
@@ -202,6 +234,21 @@ export default function ConnectModal({
           </div>
           <button type="button" className="icon-btn" onClick={onClose} disabled={Boolean(busy)} aria-label="关闭"><X size={18} /></button>
         </div>
+
+        {bridge && connectedReal && (
+          <div className="connect-current">
+            <div className="connect-current-ic"><CircleCheck size={18} /></div>
+            <div className="connect-current-text">
+              <strong>已连接：{device.brand} {device.model}</strong>
+              <span>{device.serial} · {device.transport === 'wifi' ? 'WiFi 无线' : 'USB 数据线'} · {BACKEND_LABEL[device.backend] || '触控未就绪'}</span>
+            </div>
+            <span className="tag tag-accent">当前设备</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>返回工作台</button>
+            <button type="button" className="btn btn-danger-ghost btn-sm" onClick={disconnect} disabled={Boolean(busy)}>
+              {busy === '__disconnect__' ? <Loader2 size={14} className="spin" /> : <X size={14} />} 断开
+            </button>
+          </div>
+        )}
 
         <div className="connect-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === 'usb'} className={`connect-tab ${tab === 'usb' ? 'is-active' : ''}`} onClick={() => setTab('usb')}>
@@ -229,36 +276,12 @@ export default function ConnectModal({
           </div>
         )}
 
-        {bridge && connectedReal && (
-          <div className="connected-card">
-            <div className="connected-head">
-              <span className="connected-ic"><CircleCheck size={20} /></span>
-              <div>
-                <strong>{device.brand} {device.model}</strong>
-                <span>{device.serial} · Android {device.release} · {device.width}×{device.height}</span>
-              </div>
-              <span className="tag tag-accent">已连接</span>
-            </div>
-            <div className="connected-tags">
-              <span className={`tag ${device.root ? 'tag-accent' : 'tag-warn'}`}><ShieldCheck size={11} /> {device.root ? 'Root 已授权' : 'Root 未授权'}</span>
-              <span className="tag tag-muted"><Cpu size={11} /> {BACKEND_LABEL[device.backend] || '触控未就绪'}</span>
-              <span className="tag tag-muted"><Sparkles size={11} /> {device.videoMode === 'scrcpy' ? 'H.264 视频流' : '截图镜像'}</span>
-            </div>
-            <div className="connected-actions">
-              <button type="button" className="btn btn-soft" onClick={onClose}><Check size={15} /> 返回工作台</button>
-              <button type="button" className="btn btn-danger-ghost" onClick={disconnect} disabled={Boolean(busy)}>
-                {busy === '__disconnect__' ? <Loader2 size={15} className="spin" /> : <X size={15} />} 断开连接
-              </button>
-            </div>
-          </div>
-        )}
-
-        {bridge && !connectedReal && (
+        {bridge && (
           <div className="device-section">
             <div className="section-line">
               <div>
-                <h3><Usb size={15} /> 发现的 USB 设备</h3>
-                <p>{loading ? '正在扫描…' : `共 ${devices.length} 台设备`}</p>
+                <h3><Usb size={15} /> {connectedReal ? '切换 USB 设备' : '发现的 USB 设备'}</h3>
+                <p>{loading ? '正在扫描…' : `共 ${devices.length} 台设备${connectedReal ? ' · 点「连接」即可切换' : ''}`}</p>
               </div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={refresh} disabled={loading || Boolean(busy)}>
                 <RefreshCw size={14} className={loading ? 'spin' : ''} /> 刷新
@@ -399,6 +422,29 @@ export default function ConnectModal({
               </button>
             </div>
             {pairInfo && <p className="wifi-ok"><CircleCheck size={13} /> {pairInfo}</p>}
+
+            {pairDone && (
+              <div className="pair-connect-step">
+                <div className="pair-connect-title"><span className="pair-step-dot" /> 第 2 步 · 连接设备</div>
+                <p>手机 <b>设置 → 开发者选项 → 无线调试</b> 主界面顶部显示的端口（不是刚才的配对端口），填入后连接：</p>
+                <div className="wifi-form">
+                  <label className="wifi-field">
+                    <span>设备 IP（已配对）</span>
+                    <input className="text-input" value={pairDone} readOnly spellCheck={false} />
+                  </label>
+                  <label className="wifi-field wifi-field-port">
+                    <span>连接端口</span>
+                    <input className="text-input" value={pairConnectPort}
+                      onChange={(e) => setPairConnectPort(e.target.value.replace(/\D/g, ''))}
+                      placeholder="如 44901" spellCheck={false} onKeyDown={(e) => { if (e.key === 'Enter') doPairConnect(); }} />
+                  </label>
+                  <button type="button" className="btn btn-primary" onClick={doPairConnect} disabled={Boolean(busy)}>
+                    {busy === '__pair_connect__' ? <><Loader2 size={15} className="spin" /> 连接中…</> : <><Wifi size={15} /> 连接设备</>}
+                  </button>
+                </div>
+                <p className="pair-connect-tip">连接成功后弹窗自动关闭、设备即切换。若端口变化，回到手机「无线调试」页面查看最新端口。</p>
+              </div>
+            )}
           </div>
 
           <div className="wifi-divider"><span>或 · 用数据线开启一次无线</span></div>

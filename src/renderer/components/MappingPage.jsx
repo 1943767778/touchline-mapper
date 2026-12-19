@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
-  ArrowRight, Check, Download, Gamepad2, Info, Move, Plus, RotateCcw, Save,
+  ArrowRight, Check, Download, Gamepad2, Info, Move, Plus, RotateCcw, RotateCw, Save,
   SlidersHorizontal, Sparkles, Trash2, Upload, Waves, Zap, MousePointerClick,
 } from 'lucide-react';
 import { PhoneCanvas } from './PhoneCanvas.jsx';
@@ -18,7 +18,7 @@ export default function MappingPage({
   profiles, activeProfile, activeProfileId, onSelectProfile, onAddProfile, onDeleteProfile, onRenameProfile,
   selectedKey, selectedKeyId, onSelectKey, onAddKey, onUpdateKey, onDeleteKey, onResetProfile,
   bindingCapture, onStartCapture, onCancelCapture, testMode, onToggleTestMode, device, gameMode, onToggleGameMode,
-  emitTouch, emitKey, bridge, onImportProfiles, onExportProfiles, showToast,
+  emitTouch, emitKey, bridge, onImportProfiles, onExportProfiles, showToast, landscape = false, onToggleLandscape,
 }) {
   const [draggingId, setDraggingId] = useState(null);
   const dragRef = useRef(null);
@@ -29,6 +29,17 @@ export default function MappingPage({
   const joyKey = keys.find((k) => k.type === 'wheel');
   const joystick = joyKey ? { x: joyKey.x, y: joyKey.y, radius: joyKey.radius } : undefined;
   const editorDevice = { demo: true, model: activeProfile?.name || '编辑画面' };
+
+  // 逻辑竖屏坐标 → 编辑器显示坐标：横屏时画面旋转 90°，显示位 = (1-y, x)
+  const toDisplay = (x, y) => (landscape ? { x: 1 - y, y: x } : { x, y });
+  const posStyle = (x, y) => {
+    const p = toDisplay(x, y);
+    return { left: `${p.x * 100}%`, top: `${p.y * 100}%` };
+  };
+  // 显示坐标增量 → 逻辑坐标增量：横屏时 dx↔dy 互换并取反
+  const deltaToLogic = (dx, dy) => (landscape ? { dx: dy, dy: -dx } : { dx, dy });
+  // 轮盘直径百分比：横屏时逻辑宽度方向映射到显示高度方向，修正 9:20 ↔ 20:9
+  const wheelWidth = (radius) => `${radius * (landscape ? 90 : 200)}%`;
 
   const startDrag = (e, key, mode = 'move') => {
     if (e.button !== 0) return;
@@ -47,8 +58,11 @@ export default function MappingPage({
   const onLayerPointerMove = (e) => {
     const d = dragRef.current;
     if (!d) return;
-    const dx = (e.clientX - d.startX) / d.rect.width;
-    const dy = (e.clientY - d.startY) / d.rect.height;
+    let dx = (e.clientX - d.startX) / d.rect.width;
+    let dy = (e.clientY - d.startY) / d.rect.height;
+    const ld = deltaToLogic(dx, dy);
+    dx = ld.dx;
+    dy = ld.dy;
     if (d.mode === 'end') {
       onUpdateKey(d.keyId, {
         x2: Math.round(clamp(d.orig.x2 + dx, 0.02, 0.98) * 1000) / 1000,
@@ -197,6 +211,11 @@ export default function MappingPage({
             </div>
             <div className="editor-title-right">
               <span className="chip-count">{keys.length} 键位</span>
+              {onToggleLandscape && (
+                <button type="button" className={`icon-btn ${landscape ? 'is-accent' : ''}`} title={landscape ? '切换为竖屏编辑' : '切换为横屏编辑（射击游戏）'} onClick={onToggleLandscape}>
+                  <RotateCw size={15} />
+                </button>
+              )}
               <button type="button" className="icon-btn" title="重置为默认配置" onClick={() => { onResetProfile(); showToast('已还原当前配置的默认键位', 'info'); }}>
                 <RotateCcw size={15} />
               </button>
@@ -220,7 +239,7 @@ export default function MappingPage({
           </div>
 
           <div className="editor-stage-wrap">
-            <div className={`editor-stage ${draggingId ? 'is-dragging' : ''}`}>
+            <div className={`editor-stage ${draggingId ? 'is-dragging' : ''} ${landscape ? 'is-landscape' : ''}`}>
               <PhoneCanvas
                 device={editorDevice}
                 interactive={false}
@@ -228,6 +247,7 @@ export default function MappingPage({
                 emitKey={emitKey}
                 joystick={joystick}
                 bridge={bridge}
+                landscape={landscape}
               />
               <div
                 ref={chipLayerRef}
@@ -238,20 +258,24 @@ export default function MappingPage({
               >
                 {/* 滑动连线 */}
                 <svg className="swipe-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                  {keys.filter((k) => k.type === 'swipe').map((k) => (
+                  {keys.filter((k) => k.type === 'swipe').map((k) => {
+                    const s = toDisplay(k.x, k.y);
+                    const e = toDisplay(k.x2, k.y2);
+                    return (
                     <line
                       key={k.id}
-                      x1={k.x * 100}
-                      y1={k.y * 100}
-                      x2={k.x2 * 100}
-                      y2={k.y2 * 100}
+                      x1={s.x * 100}
+                      y1={s.y * 100}
+                      x2={e.x * 100}
+                      y2={e.y * 100}
                       stroke={k.id === selectedKeyId ? '#6c8cff' : 'rgba(255,255,255,0.55)'}
                       strokeWidth={k.id === selectedKeyId ? 2.2 : 1.6}
                       strokeDasharray="5 5"
                       strokeLinecap="round"
                       vectorEffect="non-scaling-stroke"
                     />
-                  ))}
+                    );
+                  })}
                 </svg>
 
                 {keys.map((k) => {
@@ -266,7 +290,7 @@ export default function MappingPage({
                         key={k.id}
                         {...common}
                         className={`map-wheel ${selected ? 'is-selected' : ''} ${draggingId === k.id ? 'is-dragging' : ''}`}
-                        style={{ left: `${k.x * 100}%`, top: `${k.y * 100}%`, width: `${k.radius * 200}%` }}
+                        style={{ ...posStyle(k.x, k.y), width: wheelWidth(k.radius) }}
                         title={`${k.name} · ${typeLabel(k.type)}`}
                       >
                         <span className="wheel-ring" />
@@ -283,10 +307,10 @@ export default function MappingPage({
                     const my = (k.y + k.y2) / 2;
                     return (
                       <React.Fragment key={k.id}>
-                        <span className="swipe-node" style={{ left: `${k.x * 100}%`, top: `${k.y * 100}%` }} />
+                        <span className="swipe-node" style={posStyle(k.x, k.y)} />
                         <span
                           className={`swipe-end ${selected ? 'is-selected' : ''}`}
-                          style={{ left: `${k.x2 * 100}%`, top: `${k.y2 * 100}%` }}
+                          style={posStyle(k.x2, k.y2)}
                           onPointerDown={(e) => startDrag(e, k, 'end')}
                           title="拖动滑动终点"
                         >
@@ -295,7 +319,7 @@ export default function MappingPage({
                         <div
                           {...common}
                           className={`map-chip is-swipe ${selected ? 'is-selected' : ''} ${draggingId === k.id ? 'is-dragging' : ''}`}
-                          style={{ left: `${mx * 100}%`, top: `${my * 100}%` }}
+                          style={posStyle(mx, my)}
                         >
                           <span className="chip-ic"><Move size={12} /></span>
                           <kbd>{keyLabel(k.code)}</kbd>
@@ -309,7 +333,7 @@ export default function MappingPage({
                       key={k.id}
                       {...common}
                       className={`map-chip type-${k.type} ${selected ? 'is-selected' : ''} ${draggingId === k.id ? 'is-dragging' : ''}`}
-                      style={{ left: `${k.x * 100}%`, top: `${k.y * 100}%` }}
+                      style={posStyle(k.x, k.y)}
                       title={`${k.name} · ${typeLabel(k.type)}`}
                     >
                       <span className="chip-ic"><KeyTypeIcon type={k.type} size={12} /></span>

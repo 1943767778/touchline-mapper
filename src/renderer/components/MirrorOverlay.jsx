@@ -1,7 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, Circle, Gamepad2, Home, Layers, LogOut, Minus, Plus, Power,
-  RotateCw, Smartphone, Sparkles, Volume2, Zap,
+  ArrowLeft, ChevronLeft, ChevronRight, Circle, Gamepad2, Home, Layers, LogOut,
+  Maximize2, Minus, Plus, Power, RotateCw, Smartphone, Sparkles, Volume2, Zap,
 } from 'lucide-react';
 import { PhoneCanvas, PhoneFrame } from './PhoneCanvas.jsx';
 import { Toggle } from './ui.jsx';
@@ -42,6 +42,39 @@ export default function MirrorOverlay({
   const keys = activeProfile?.keys || [];
   const keySummary = keys.slice(0, 6);
 
+  // 全屏预览：在手机壳外空白处滚轮缩放、按住拖动平移
+  const [view, setView] = useState({ scale: 1, x: 0, y: 0 });
+  const stageRef = useRef(null);
+  const panRef = useRef(null);
+  const [hintsOpen, setHintsOpen] = useState(true);
+  const clampView = (s) => Math.min(3.5, Math.max(0.6, s));
+
+  // 事件目标是否落在可交互画面内（画面内滚轮=滑动、拖动=触点，不做缩放平移）
+  const onPhone = (t) => Boolean(t && t.closest && t.closest('.mirror-phone'));
+
+  const onStageWheel = (e) => {
+    if (onPhone(e.target)) return; // 交给 PhoneCanvas 的滑动手势
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    setView((v) => ({ ...v, scale: clampView(v.scale * factor) }));
+  };
+  const onStagePointerDown = (e) => {
+    if (e.button !== 0 || onPhone(e.target)) return;
+    const el = stageRef.current;
+    if (el) { try { el.setPointerCapture(e.pointerId); } catch {} }
+    panRef.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y };
+  };
+  const onStagePointerMove = (e) => {
+    const p = panRef.current;
+    if (!p || p.id !== e.pointerId) return;
+    setView((v) => ({ ...v, x: p.ox + (e.clientX - p.sx), y: p.oy + (e.clientY - p.sy) }));
+  };
+  const onStagePointerUp = (e) => {
+    if (panRef.current && panRef.current.id === e.pointerId) panRef.current = null;
+  };
+  const resetView = useCallback(() => setView({ scale: 1, x: 0, y: 0 }), []);
+  useEffect(() => { setView({ scale: 1, x: 0, y: 0 }); }, [landscape]);
+
   return (
     <div className="mirror-overlay">
       <div className="mirror-ambient" />
@@ -80,8 +113,19 @@ export default function MirrorOverlay({
         </div>
       </div>
 
-      <div className="mirror-stage">
-        <div className="mirror-side-hint left">
+      <div
+        className={`mirror-stage ${panRef.current ? 'is-panning' : ''}`}
+        ref={stageRef}
+        onWheel={onStageWheel}
+        onPointerDown={onStagePointerDown}
+        onPointerMove={onStagePointerMove}
+        onPointerUp={onStagePointerUp}
+        onPointerCancel={onStagePointerUp}
+      >
+        <div className={`mirror-side-hint left ${hintsOpen ? 'is-open' : 'is-collapsed'}`}>
+          <button type="button" className="hint-toggle" onClick={() => setHintsOpen((v) => !v)} title={hintsOpen ? '收起操作提示' : '展开操作提示'}>
+            <Sparkles size={13} /> 操作提示 {hintsOpen ? <ChevronLeft size={13} /> : <ChevronRight size={13} />}
+          </button>
           <div className="hint-card glass">
             <p className="mini-label"><Sparkles size={12} /> 直接操控</p>
             <ul>
@@ -90,22 +134,37 @@ export default function MirrorOverlay({
               <li><span className="mouse-ic wheel" /> 滚轮 = 上下滑动</li>
               <li><span className="mouse-ic right" /> 右键 = 返回</li>
             </ul>
+            <div className="hint-divider" />
+            <p className="mini-label"><Maximize2 size={12} /> 画面视图</p>
+            <ul>
+              <li>空白处滚轮 = 放大 / 缩小</li>
+              <li>空白处按住拖动 = 移动画面</li>
+            </ul>
           </div>
         </div>
 
-        <PhoneFrame className="mirror-phone" glow landscape={landscape}>
-          <PhoneCanvas
-            device={device}
-            interactive
-            emitTouch={emitTouch}
-            emitKey={emitKey}
-            joystick={joystick}
-            bridge={bridge}
-            onNeedFallback={onNeedFallback}
-            onStats={onStats}
-            landscape={landscape}
-          />
-        </PhoneFrame>
+        <div className="mirror-viewport" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
+          <PhoneFrame className={`mirror-phone ${landscape ? 'is-landscape-view' : ''}`} glow landscape={landscape}>
+            <PhoneCanvas
+              device={device}
+              interactive
+              emitTouch={emitTouch}
+              emitKey={emitKey}
+              joystick={joystick}
+              bridge={bridge}
+              onNeedFallback={onNeedFallback}
+              onStats={onStats}
+              landscape={landscape}
+            />
+          </PhoneFrame>
+        </div>
+
+        <div className="mirror-zoom glass" role="toolbar" aria-label="画面缩放">
+          <button type="button" onClick={() => setView((v) => ({ ...v, scale: clampView(v.scale / 1.15) }))} title="缩小"><Minus size={14} /></button>
+          <span>{Math.round(view.scale * 100)}%</span>
+          <button type="button" onClick={() => setView((v) => ({ ...v, scale: clampView(v.scale * 1.15) }))} title="放大"><Plus size={14} /></button>
+          <button type="button" onClick={resetView} title="重置视图"><RotateCw size={13} /></button>
+        </div>
 
         <div className="mirror-rail glass" role="toolbar" aria-label="手机导航">
           {NAV.map(({ code, label, icon: Icon, danger, hint }) => (

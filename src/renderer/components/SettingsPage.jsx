@@ -61,18 +61,29 @@ export default function SettingsPage({ settings, env, info, device, bridge, upda
       return;
     }
     setUpdateBusy(true);
-    setUpdateState((s) => ({ ...s, phase: 'checking' }));
+    setUpdateState((s) => ({ ...s, phase: 'checking', checkedAt: undefined }));
+    // 兜底：即使事件或 return 因任何原因丢失，12 秒后也强制结束 checking，绝不永久卡住
+    const guard = setTimeout(() => {
+      setUpdateState((s) => (s.phase === 'checking' ? { ...s, phase: 'error', error: '检查超时，请检查网络或切换代理通道', checkedAt: Date.now() } : s));
+      setUpdateBusy(false);
+    }, 12000);
     try {
       const res = await bridge.updateCheck();
+      clearTimeout(guard);
       if (!res.ok) {
-        setUpdateState((s) => ({ ...s, phase: 'error', error: res.error }));
+        setUpdateState((s) => ({ ...s, phase: 'error', error: res.error || '检查失败', checkedAt: Date.now() }));
         showToast(res.error || '检查更新失败', 'warn');
       } else if (res.available) {
+        // 用返回值强制落定，不依赖 tl:update 事件竞态
+        setUpdateState((s) => ({ ...s, phase: 'available', latest: res.latest, available: true, checkedAt: Date.now() }));
         showToast(`发现新版本 ${res.latest || ''}`, 'info');
       } else {
+        setUpdateState((s) => ({ ...s, phase: 'none', latest: res.latest, available: false, checkedAt: Date.now() }));
         showToast('已是最新版本', 'success');
       }
     } catch (e) {
+      clearTimeout(guard);
+      setUpdateState((s) => ({ ...s, phase: 'error', error: e.message || '检查更新失败', checkedAt: Date.now() }));
       showToast(e.message || '检查更新失败', 'warn');
     }
     setUpdateBusy(false);
@@ -409,7 +420,7 @@ export default function SettingsPage({ settings, env, info, device, bridge, upda
                 {updateState?.phase === 'available' && <><Download size={14} /> 发现新版本 v{updateState.latest}，可下载</>}
                 {updateState?.phase === 'downloading' && <><Download size={14} /> 下载中 {updateState.percent || 0}%</>}
                 {updateState?.phase === 'downloaded' && <><Check size={14} /> 已下载完成，等待安装</>}
-                {updateState?.phase === 'none' && <><Check size={14} /> 已是最新版本</>}
+                {updateState?.phase === 'none' && <><Check size={14} /> 已是最新版本{updateState?.checkedAt ? ` · 检查于 ${new Date(updateState.checkedAt).toLocaleTimeString()}` : ''}</>}
                 {updateState?.phase === 'error' && <><Info size={14} /> {updateState.error || '检查失败'}</>}
                 {(updateState?.phase === 'idle' || !updateState?.phase) && <><CloudDownload size={14} /> 启动时自动检查，也可手动检查</>}
               </div>

@@ -1,6 +1,5 @@
 package com.touchline.companion;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -8,11 +7,17 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.hardware.usb.UsbManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ProgressBar;
+import android.widget.RadioGroup;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -21,10 +26,18 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
-/** 主界面：展示 root / AOA / 桥接器状态，提供一键启动、分步进度与自检。 */
+/** 主界面：状态展示、桥接控制与分步进度、云更新。UI 对标桌面端冷靛蓝专业风。 */
 public class MainActivity extends Activity {
-    private TextView tvRoot, tvAoa, tvHelper, tvLog, tvVersion, tvAbi, tvStage;
+    private TextView tvRoot, tvAoa, tvHelper, tvLog, tvVersion, tvAbi, tvStage, tvPercent;
     private ProgressBar barProgress;
+    // 云更新控件
+    private UpdateManager update;
+    private TextView tvCurVersion, tvUpdateStatus, tvProxyResult;
+    private ProgressBar barDownload;
+    private Button btnCheckUpdate, btnDownload, btnInstall, btnTestProxy, btnSaveProxy;
+    private RadioGroup rgProxy;
+    private EditText etProxyUrl;
+
     private final StringBuilder log = new StringBuilder();
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
     private volatile int rootState = 0; // 0=未知 1=已授权 -1=未授权/超时
@@ -51,6 +64,43 @@ public class MainActivity extends Activity {
         }
     };
 
+    /** 把更新器的状态回投到更新卡片 UI。所有回调都切回 UI 线程。 */
+    private final UpdateManager.Listener updateListener = (phase, detail, percent) -> runOnUiThread(() -> {
+        tvUpdateStatus.setText(detail);
+        switch (phase) {
+            case "checking":
+                setUpdateButtons(false, false, false);
+                break;
+            case "available":
+                setUpdateButtons(true, true, false);
+                barDownload.setVisibility(View.GONE);
+                break;
+            case "none":
+                setUpdateButtons(true, false, false);
+                barDownload.setVisibility(View.GONE);
+                break;
+            case "speed":
+                tvProxyResult.setText(detail);
+                break;
+            case "downloading":
+                barDownload.setVisibility(View.VISIBLE);
+                barDownload.setProgress(Math.max(0, percent));
+                setUpdateButtons(false, false, false);
+                break;
+            case "downloaded":
+                barDownload.setVisibility(View.GONE);
+                setUpdateButtons(true, true, true);
+                break;
+            case "error":
+                setUpdateButtons(true, false, false);
+                barDownload.setVisibility(View.GONE);
+                break;
+            default:
+                break;
+        }
+        appendLog("[更新] " + detail);
+    });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -63,10 +113,25 @@ public class MainActivity extends Activity {
         tvVersion = findViewById(R.id.tvVersion);
         tvAbi = findViewById(R.id.tvAbi);
         tvStage = findViewById(R.id.tvStage);
+        tvPercent = findViewById(R.id.tvPercent);
         barProgress = findViewById(R.id.barProgress);
 
-        ((TextView) findViewById(R.id.tvTitle)).setText("Touchline 触线 · 伴侣");
-        tvVersion.setText("版本 1.0.0 · TLP/1 + AOA");
+        update = new UpdateManager(this);
+        tvCurVersion = findViewById(R.id.tvCurVersion);
+        tvUpdateStatus = findViewById(R.id.tvUpdateStatus);
+        tvProxyResult = findViewById(R.id.tvProxyResult);
+        barDownload = findViewById(R.id.barDownload);
+        btnCheckUpdate = findViewById(R.id.btnCheckUpdate);
+        btnDownload = findViewById(R.id.btnDownload);
+        btnInstall = findViewById(R.id.btnInstall);
+        btnTestProxy = findViewById(R.id.btnTestProxy);
+        btnSaveProxy = findViewById(R.id.btnSaveProxy);
+        rgProxy = findViewById(R.id.rgProxy);
+        etProxyUrl = findViewById(R.id.etProxyUrl);
+
+        String ver = update.currentVersion();
+        tvVersion.setText("版本 " + ver + " · TLP/1 + AOA");
+        tvCurVersion.setText("v" + ver);
         tvAbi.setText("ABI: " + (Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "unknown")
                 + "\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
 
@@ -78,12 +143,82 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnRoot).setOnClickListener(v -> testRoot());
         findViewById(R.id.btnClear).setOnClickListener(v -> { log.setLength(0); tvLog.setText(""); });
 
+        // 云更新：检查 / 下载 / 安装 / 代理切换 / 测速 / 保存
+        btnCheckUpdate.setOnClickListener(v -> update.check(updateListener));
+        btnDownload.setOnClickListener(v -> update.download(updateListener));
+        btnInstall.setOnClickListener(v -> installUpdate());
+        btnTestProxy.setOnClickListener(v -> {
+            tvProxyResult.setText("测速中…");
+            update.testSpeed(updateListener);
+        });
+        btnSaveProxy.setOnClickListener(v -> {
+            update.setCustomUrl(etProxyUrl.getText().toString().trim());
+            applyProxyMode();
+            appendLog("[更新] 已保存更新通道：" + update.getMode());
+            Toast.makeText(this, "更新通道已保存", Toast.LENGTH_SHORT).show();
+        });
+        rgProxy.setOnCheckedChangeListener((group, checkedId) -> applyProxyMode());
+        restoreProxyUi();
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(new Intent(this, BridgeService.class));
         } else {
             startService(new Intent(this, BridgeService.class));
         }
         refresh();
+
+        // 进入即静默检查一次，并清理过期更新包
+        int removed = update.cleanupStale();
+        if (removed > 0) appendLog("[更新] 已清理 " + removed + " 个过期更新包");
+        update.check(updateListener);
+    }
+
+    private void applyProxyMode() {
+        String mode;
+        if (rgProxy.getCheckedRadioButtonId() == R.id.rbProxyCustom) mode = "custom";
+        else if (rgProxy.getCheckedRadioButtonId() == R.id.rbProxyDirect) mode = "direct";
+        else mode = "builtin";
+        update.setMode(mode);
+        etProxyUrl.setEnabled("custom".equals(mode));
+    }
+
+    private void restoreProxyUi() {
+        String mode = update.getMode();
+        if ("custom".equals(mode)) rgProxy.check(R.id.rbProxyCustom);
+        else if ("direct".equals(mode)) rgProxy.check(R.id.rbProxyDirect);
+        else rgProxy.check(R.id.rbProxyBuiltin);
+        etProxyUrl.setText(update.getCustomUrl());
+        etProxyUrl.setEnabled("custom".equals(mode));
+    }
+
+    private void setUpdateButtons(boolean check, boolean download, boolean install) {
+        btnCheckUpdate.setEnabled(check);
+        btnDownload.setVisibility(download ? View.VISIBLE : View.GONE);
+        btnInstall.setVisibility(install ? View.VISIBLE : View.GONE);
+    }
+
+    private void installUpdate() {
+        if (!update.canInstall()) {
+            appendLog("[更新] 需要允许安装未知来源应用，正在打开设置");
+            try {
+                Intent in = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(in);
+            } catch (Exception e) {
+                Toast.makeText(this, "请到系统设置中允许本应用安装未知来源应用", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        Intent in = update.getInstallIntent();
+        if (in == null) {
+            Toast.makeText(this, "未找到已下载的更新包，请先下载", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            startActivity(in);
+        } catch (Exception e) {
+            Toast.makeText(this, "无法打开安装器：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override
@@ -127,8 +262,9 @@ public class MainActivity extends Activity {
     private void updateProgress(int step, int total, int pct, String detail) {
         barProgress.setMax(100);
         barProgress.setProgress(Math.max(0, Math.min(100, pct)));
+        tvPercent.setText(pct + "%");
         if (step > 0) {
-            tvStage.setText("步骤 " + step + "/" + total + " · " + pct + "%\n" + (detail == null ? "" : detail));
+            tvStage.setText("步骤 " + step + "/" + total + "\n" + (detail == null ? "" : detail));
         } else {
             tvStage.setText(detail == null ? "待机" : detail);
         }
@@ -146,7 +282,6 @@ public class MainActivity extends Activity {
                 final Process proc = p;
                 StringBuilder sb = new StringBuilder();
                 BufferedReader r = new BufferedReader(new InputStreamReader(proc.getInputStream()));
-                // 在独立线程读取，避免 su 等待授权时本线程阻塞在 readLine
                 Thread reader = new Thread(() -> {
                     String line;
                     try { while ((line = r.readLine()) != null) sb.append(line).append('\n'); }
@@ -179,20 +314,20 @@ public class MainActivity extends Activity {
     private void refresh() {
         if (rootState == 1) {
             tvRoot.setText("● 已授权");
-            tvRoot.setTextColor(0xFFC8F560);
+            tvRoot.setTextColor(0xFF4FCEA6);
         } else if (rootState == -1) {
-            tvRoot.setText("○ 未授权 / 等待授权超时");
-            tvRoot.setTextColor(0xFFFF8D6B);
+            tvRoot.setText("○ 未授权 / 超时");
+            tvRoot.setTextColor(0xFFFF7D78);
         } else {
-            tvRoot.setText("◌ 未检测（点「检测 Root」）");
-            tvRoot.setTextColor(0xFF9AA3B2);
+            tvRoot.setText("◌ 未检测");
+            tvRoot.setTextColor(0xFF748095);
         }
         UsbManager usb = (UsbManager) getSystemService(USB_SERVICE);
         boolean aoa = usb != null && usb.getAccessoryList() != null && usb.getAccessoryList().length > 0;
         tvAoa.setText(aoa ? "● Accessory 已连接" : "○ 等待电脑连接");
-        tvAoa.setTextColor(aoa ? 0xFFC8F560 : 0xFF9AA3B2);
+        tvAoa.setTextColor(aoa ? 0xFF4FCEA6 : 0xFF748095);
         tvHelper.setText(rootState == 1 ? "● 可部署 touchlined" : "○ 需 root 才能部署");
-        tvHelper.setTextColor(rootState == 1 ? 0xFFC8F560 : 0xFF9AA3B2);
+        tvHelper.setTextColor(rootState == 1 ? 0xFF4FCEA6 : 0xFF748095);
     }
 
     private void appendLog(String s) {

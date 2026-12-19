@@ -213,8 +213,16 @@ async function pairWifi(adbPath, host, port, code) {
   if (!/^\d{6}$/.test(cleanCode)) return { ok: false, target, raw: '配对码应为 6 位数字' };
   const res = await run(adbPath, ['pair', target, cleanCode], { timeout: 15000 });
   const out = `${res.stdout}\n${res.stderr}`.trim();
-  const ok = /successfully paired|paired to/i.test(out);
-  return { ok, target, raw: out || (res.ok ? '配对成功' : '配对失败') };
+  // 部分 adb 版本在 pair 实际成功后仍输出 "protocol fault / couldn't read status message"，
+  // 这是已知误报；只要没有明确的失败关键字，就视为可能成功，交给下一步连接来验证。
+  const paired = /successfully paired|paired to/i.test(out);
+  const softFault = /protocol fault|couldn't read status message/i.test(out)
+    && !/failed to pair|incorrect pair|invalid pair|bad port|connection refused/i.test(out);
+  const ok = paired || softFault;
+  const raw = paired ? (out || '配对成功')
+    : softFault ? `${out}\n（adb 报告了状态读取异常，通常是配对成功的误报，请直接用下方的连接端口连接验证）`
+      : (out || '配对失败');
+  return { ok, target, raw, softFault };
 }
 
 /** 断开 Wi-Fi 设备（adb disconnect ip:port）。 */

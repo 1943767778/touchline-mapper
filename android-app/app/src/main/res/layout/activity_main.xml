@@ -2,83 +2,184 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#07090E"
+    android:background="@color/bg"
     android:fillViewport="true">
+
     <LinearLayout
         android:orientation="vertical"
-        android:padding="24dp"
+        android:padding="18dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
-        <TextView
-            android:id="@+id/tvTitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="24sp"
-            android:textStyle="bold"
-            android:textColor="#E8ECF2" />
-
-        <TextView
-            android:id="@+id/tvVersion"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="13sp"
-            android:textColor="#C8F560"
-            android:layout_marginTop="4dp" />
-
-        <TextView
-            android:id="@+id/tvAbi"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="12sp"
-            android:fontFamily="monospace"
-            android:textColor="#9AA3B2"
-            android:layout_marginTop="12dp" />
-
-        <View android:layout_width="match_parent" android:layout_height="1dp"
-            android:background="#1E2530" android:layout_marginTop="18dp" android:layout_marginBottom="18dp" />
-
+        <!-- 品牌头 -->
+        <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:id="@+id/tvTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Touchline" android:textSize="23sp" android:textStyle="bold" android:textColor="@color/text" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="伴侣" android:textSize="11sp" android:textColor="@color/accent"
+                android:background="@drawable/bg_pill_accent" android:paddingStart="9dp" android:paddingEnd="9dp"
+                android:paddingTop="3dp" android:paddingBottom="3dp" android:layout_marginStart="9dp" />
+        </LinearLayout>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="连接状态" android:textSize="14sp" android:textStyle="bold" android:textColor="#9AA3B2" />
+            android:text="Root 授权 · AOA 免调试传输 · 内核驱动触控"
+            android:textSize="11sp" android:textColor="@color/muted" android:layout_marginTop="5dp" />
+        <TextView android:id="@+id/tvVersion" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="版本 1.0.1 · TLP/1" android:textSize="11sp" android:fontFamily="monospace"
+            android:textColor="@color/text_2" android:layout_marginTop="7dp" />
+        <TextView android:id="@+id/tvAbi" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="10sp" android:fontFamily="monospace" android:textColor="@color/muted"
+            android:layout_marginTop="3dp" />
 
-        <TextView android:id="@+id/tvRoot" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textSize="17sp" android:textColor="#9AA3B2" android:layout_marginTop="14dp" />
-        <TextView android:id="@+id/tvAoa" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textSize="17sp" android:textColor="#9AA3B2" android:layout_marginTop="8dp" />
-        <TextView android:id="@+id/tvHelper" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textSize="17sp" android:textColor="#9AA3B2" android:layout_marginTop="8dp" />
+        <!-- 连接状态卡（Bento 主卡） -->
+        <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:background="@drawable/bg_card"
+            android:padding="15dp" android:layout_marginTop="16dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="连接状态" android:textSize="10sp" android:textStyle="bold"
+                android:textColor="@color/muted" android:letterSpacing="0.12" />
+            <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="12dp">
+                <LinearLayout android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:paddingEnd="5dp">
+                    <TextView android:id="@+id/tvRoot" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="◌ 未检测" android:textSize="12sp" android:textStyle="bold" android:textColor="@color/muted" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="ROOT 授权" android:textSize="9sp" android:textColor="@color/muted" android:layout_marginTop="5dp" />
+                </LinearLayout>
+                <LinearLayout android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content">
+                    <TextView android:id="@+id/tvAoa" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="○ 等待电脑连接" android:textSize="12sp" android:textStyle="bold" android:textColor="@color/muted" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="AOA 通道" android:textSize="9sp" android:textColor="@color/muted" android:layout_marginTop="5dp" />
+                </LinearLayout>
+                <LinearLayout android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:paddingStart="5dp">
+                    <TextView android:id="@+id/tvHelper" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="○ 需 root" android:textSize="12sp" android:textStyle="bold" android:textColor="@color/muted" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="桥接器" android:textSize="9sp" android:textColor="@color/muted" android:layout_marginTop="5dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
 
+        <!-- 操作按钮行 -->
         <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:layout_marginTop="24dp">
+            android:layout_height="wrap_content" android:layout_marginTop="12dp">
             <Button android:id="@+id/btnStart" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="wrap_content" android:text="启动桥接" android:textAllCaps="false" />
+                android:layout_height="42dp" android:text="启动桥接" android:textAllCaps="false"
+                android:textSize="12sp" android:textColor="#FFFFFF" android:background="@drawable/bg_btn_primary" />
             <Button android:id="@+id/btnRoot" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="wrap_content" android:text="检测 Root" android:textAllCaps="false"
+                android:layout_height="42dp" android:text="检测 Root" android:textAllCaps="false"
+                android:textSize="12sp" android:textColor="@color/text" android:background="@drawable/bg_btn_ghost"
                 android:layout_marginStart="8dp" />
             <Button android:id="@+id/btnClear" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="wrap_content" android:text="清空日志" android:textAllCaps="false"
+                android:layout_height="42dp" android:text="清空日志" android:textAllCaps="false"
+                android:textSize="12sp" android:textColor="@color/text" android:background="@drawable/bg_btn_ghost"
                 android:layout_marginStart="8dp" />
         </LinearLayout>
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="启动进度" android:textSize="14sp" android:textStyle="bold"
-            android:textColor="#9AA3B2" android:layout_marginTop="22dp" />
+        <!-- 启动进度卡 -->
+        <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:background="@drawable/bg_card"
+            android:padding="15dp" android:layout_marginTop="12dp">
+            <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="启动进度" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/text_2" />
+                <View android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" />
+                <TextView android:id="@+id/tvPercent" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="0%" android:textSize="18sp" android:textStyle="bold" android:fontFamily="monospace"
+                    android:textColor="@color/accent" />
+            </LinearLayout>
+            <ProgressBar android:id="@+id/barProgress" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="8dp" android:max="100"
+                android:progressDrawable="@drawable/progress_bar" android:layout_marginTop="10dp" />
+            <TextView android:id="@+id/tvStage" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="38dp" android:text="待机" android:textSize="11sp" android:fontFamily="monospace"
+                android:textColor="@color/text_2" android:layout_marginTop="8dp" />
+        </LinearLayout>
 
-        <ProgressBar android:id="@+id/barProgress" style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent" android:layout_height="10dp"
-            android:max="100" android:progress="0" android:layout_marginTop="10dp" />
+        <!-- 软件更新卡 -->
+        <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:background="@drawable/bg_update_card"
+            android:padding="15dp" android:layout_marginTop="12dp">
+            <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="软件更新" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/text" />
+                <View android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" />
+                <TextView android:id="@+id/tvCurVersion" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="v1.0.1" android:textSize="10sp" android:fontFamily="monospace" android:textColor="@color/accent"
+                    android:background="@drawable/bg_pill_accent" android:paddingStart="8dp" android:paddingEnd="8dp"
+                    android:paddingTop="3dp" android:paddingBottom="3dp" />
+            </LinearLayout>
+            <TextView android:id="@+id/tvUpdateStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="尚未检查更新" android:textSize="11sp" android:textColor="@color/text_2"
+                android:layout_marginTop="10dp" />
+            <ProgressBar android:id="@+id/barDownload" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="6dp" android:max="100"
+                android:progressDrawable="@drawable/progress_bar" android:layout_marginTop="8dp"
+                android:visibility="gone" />
 
-        <TextView android:id="@+id/tvStage" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="44dp" android:text="待机" android:textSize="13sp"
-            android:fontFamily="monospace" android:textColor="#C8D2E0" android:layout_marginTop="8dp" />
+            <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="10dp">
+                <Button android:id="@+id/btnCheckUpdate" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="40dp" android:text="检查更新" android:textAllCaps="false"
+                    android:textSize="12sp" android:textColor="#FFFFFF" android:background="@drawable/bg_btn_primary" />
+                <Button android:id="@+id/btnDownload" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="40dp" android:text="下载" android:textAllCaps="false"
+                    android:textSize="12sp" android:textColor="@color/text" android:background="@drawable/bg_btn_ghost"
+                    android:layout_marginStart="8dp" android:visibility="gone" />
+                <Button android:id="@+id/btnInstall" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="40dp" android:text="安装" android:textAllCaps="false"
+                    android:textSize="12sp" android:textColor="@color/text" android:background="@drawable/bg_btn_ghost"
+                    android:layout_marginStart="8dp" android:visibility="gone" />
+            </LinearLayout>
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="运行日志" android:textSize="14sp" android:textStyle="bold"
-            android:textColor="#9AA3B2" android:layout_marginTop="24dp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="更新通道" android:textSize="9sp" android:textStyle="bold"
+                android:textColor="@color/muted" android:layout_marginTop="13dp" />
+            <RadioGroup android:id="@+id/rgProxy" android:orientation="horizontal"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp">
+                <RadioButton android:id="@+id/rbProxyBuiltin" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="内置代理" android:textSize="11sp" android:textColor="@color/text_2" android:checked="true" />
+                <RadioButton android:id="@+id/rbProxyCustom" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="自定义" android:textSize="11sp" android:textColor="@color/text_2" android:layout_marginStart="8dp" />
+                <RadioButton android:id="@+id/rbProxyDirect" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="直连" android:textSize="11sp" android:textColor="@color/text_2" android:layout_marginStart="8dp" />
+            </RadioGroup>
+            <EditText android:id="@+id/etProxyUrl" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:hint="自定义代理 URL 前缀" android:textSize="11sp" android:singleLine="true"
+                android:textColor="@color/text" android:textColorHint="@color/muted" android:fontFamily="monospace"
+                android:background="@drawable/bg_input" android:padding="10dp" android:layout_marginTop="8dp" />
+            <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="8dp">
+                <Button android:id="@+id/btnSaveProxy" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="38dp" android:text="保存通道" android:textAllCaps="false"
+                    android:textSize="12sp" android:textColor="@color/text" android:background="@drawable/bg_btn_ghost" />
+                <Button android:id="@+id/btnTestProxy" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="38dp" android:text="测速" android:textAllCaps="false"
+                    android:textSize="12sp" android:textColor="@color/text" android:background="@drawable/bg_btn_ghost"
+                    android:layout_marginStart="8dp" />
+            </LinearLayout>
+            <TextView android:id="@+id/tvProxyResult" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="—" android:textSize="10sp" android:fontFamily="monospace"
+                android:textColor="@color/muted" android:layout_marginTop="7dp" />
+        </LinearLayout>
 
-        <TextView android:id="@+id/tvLog" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="180dp" android:background="#0D1118" android:padding="14dp"
-            android:textSize="12sp" android:fontFamily="monospace" android:textColor="#C8D2E0"
-            android:layout_marginTop="8dp" />
+        <!-- 运行日志卡 -->
+        <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:background="@drawable/bg_card"
+            android:padding="13dp" android:layout_marginTop="12dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="运行日志" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/text_2" />
+            <TextView android:id="@+id/tvLog" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="190dp" android:background="@drawable/bg_log" android:padding="12dp"
+                android:textSize="10sp" android:fontFamily="monospace" android:textColor="@color/text_2"
+                android:layout_marginTop="8dp" />
+        </LinearLayout>
+
     </LinearLayout>
 </ScrollView>

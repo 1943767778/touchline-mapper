@@ -4,6 +4,8 @@
     <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
     <uses-permission android:name="android.permission.USB_PERMISSION" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 云更新：安装下载的 APK -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Android 14 (targetSdk 34) 启动 connectedDevice 类型前台服务的强制权限 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -52,6 +54,13 @@
                 android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED"
                 android:resource="@xml/accessory_filter" />
         </receiver>
+
+        <!-- 云更新：把缓存目录里的 APK 临时授权给系统安装器 -->
+        <provider
+            android:name=".ApkFileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <!-- 桥接服务：部署并拉起 touchlined，承载 TLP/1 ↔ AOA / root 双通道 -->
         <service

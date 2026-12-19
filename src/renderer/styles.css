@@ -1440,14 +1440,14 @@ body { font-size: 14px; }
   height: 100%;
 }
 .screen-surface.is-landscape .screen-visual {
-  /* 宽=容器高、高=容器宽；绕中心旋转 90° 后视觉正好铺满 20:9 容器 */
-  width: 100cqh;
-  height: 100cqw;
-  top: 50%;
-  left: 50%;
-  inset: auto;
-  transform: translate(-50%, -50%) rotate(90deg);
-  transform-origin: center center;
+  /* 画布已在内部把场景旋转铺满、HUD 正向重绘，视觉层不再旋转，
+     否则会转两次导致 HUD 文字倒置、控件错位 */
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  top: auto;
+  left: auto;
+  transform: none;
 }
 /* 手机外壳横屏比例与圆角 */
 .phone-frame.is-landscape {
@@ -1480,3 +1480,91 @@ body { font-size: 14px; }
 .hero-rotate-btn:active { transform: translateY(-50%) scale(0.95); }
 /* 横屏时首页手机尺寸适当放大宽度 */
 .hero-phone.is-landscape { height: auto; width: min(100%, 520px); }
+
+/* 键位编辑器：横屏时 stage 变 20:9，与演示/镜像画面比例一致 */
+.editor-stage.is-landscape {
+  aspect-ratio: 20 / 9;
+  height: auto;
+  width: min(100%, 640px);
+}
+.editor-stage.is-landscape .screen-surface { border-radius: 26px; }
+
+/* ---------------- 全屏预览：缩放 / 平移 / 横屏留边 / 提示折叠 ---------------- */
+/* 缩放平移视口：光标在空白处时抓手 */
+.mirror-viewport {
+  transform-origin: center center;
+  transition: transform 0.06s linear;
+  will-change: transform;
+}
+.mirror-stage { overflow: hidden; cursor: default; }
+.mirror-stage:active { cursor: grabbing; }
+/* 横屏不铺满：限制宽度，四周留边便于缩放与拖动 */
+.mirror-phone.is-landscape-view {
+  height: auto;
+  width: min(calc(100vw - 300px), 1000px);
+  max-height: 62vh;
+}
+/* 缩放控制条 */
+.mirror-zoom {
+  position: absolute; z-index: 6; left: 50%; bottom: 84px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px;
+}
+.mirror-zoom button {
+  width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+  color: var(--text-2); transition: background 0.16s, color 0.16s;
+}
+.mirror-zoom button:hover { background: rgba(108, 140, 255, 0.14); color: var(--accent); }
+.mirror-zoom span {
+  min-width: 44px; text-align: center; font-size: 10.5px; font-weight: 650;
+  color: var(--text-2); font-variant-numeric: tabular-nums;
+}
+/* 操作提示折叠：hover 自动展开，移走按当前折叠态收起 */
+.mirror-side-hint .hint-toggle {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 8px;
+  height: 30px; padding: 0 10px; border-radius: 10px; white-space: nowrap;
+  font-size: 10.5px; font-weight: 650; color: var(--text-2);
+  background: rgba(14, 18, 26, 0.82); backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: color 0.16s, box-shadow 0.16s;
+}
+.mirror-side-hint .hint-toggle:hover { color: var(--accent); box-shadow: inset 0 0 0 1px rgba(108, 140, 255, 0.4); }
+.mirror-side-hint.is-collapsed .hint-card {
+  max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; overflow: hidden;
+  border-color: transparent;
+}
+.mirror-side-hint .hint-card {
+  max-height: 260px; opacity: 1; transition: max-height 0.26s var(--ease), opacity 0.2s var(--ease), padding 0.26s var(--ease);
+}
+.mirror-side-hint:hover .hint-card { max-height: 260px; opacity: 1; }
+.hint-divider { height: 1px; background: var(--border); margin: 11px 0 9px; }
+
+/* 连接弹窗：全局「当前设备」状态条 + 配对后的内联连接步骤 */
+.connect-current {
+  display: flex; align-items: center; gap: 11px; margin: 16px 0 4px;
+  padding: 12px 13px; border-radius: 15px;
+  background: linear-gradient(135deg, rgba(94, 224, 196, 0.10), rgba(108, 140, 255, 0.06));
+  border: 1px solid rgba(94, 224, 196, 0.28);
+}
+.connect-current-ic {
+  width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none;
+  color: var(--mint); background: rgba(94, 224, 196, 0.14);
+}
+.connect-current-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.connect-current-text strong { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.connect-current-text span { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pair-connect-step {
+  margin-top: 14px; padding: 13px 14px; border-radius: 14px;
+  background: rgba(108, 140, 255, 0.08); border: 1px solid rgba(108, 140, 255, 0.28);
+}
+.pair-connect-title {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12px; font-weight: 700; color: #c4d0ff;
+}
+.pair-step-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(108, 140, 255, 0.16);
+}
+.pair-connect-step > p { margin: 8px 0 0; font-size: 11px; line-height: 1.6; color: var(--muted); }
+.pair-connect-step > p b { color: var(--accent); font-weight: 700; }
+.pair-connect-step .wifi-form { margin-top: 11px; }
+.pair-connect-tip { margin-top: 10px !important; font-size: 10px !important; opacity: 0.85; }

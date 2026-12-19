@@ -206,7 +206,15 @@ npm run dist:linux # Linux: AppImage + deb
 
 ---
 
-## 七、已知边界
+## 七、发布与自动更新
+
+- 电脑端与安卓伴侣通过同一套 GitHub Releases + 前缀代理（内置 `ghgo.de5.net` / 自定义 / 直连）检查更新。
+- 安卓伴侣在「软件更新」卡片可检查、下载、安装 APK，支持代理测速与过期包清理。
+- **硬性约定：每次代码改动都必须升版本号、重建全部产物，并把 exe / latest.yml / APK 三个资产上传到最新 Release**，否则客户端会一直停在旧版本。完整步骤见 [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md)。
+
+---
+
+## 八、已知边界
 
 - 浏览器预览无 ADB / root / 文件系统访问能力，仅演示模式完整可用
 - 内核驱动触控依赖设备已存在 `TwT_driver` 且 root 授权；无驱动时自动回退到 `input motionevent`

@@ -832,6 +832,7 @@ export default function App() {
               onExportProfiles={exportProfiles}
               showToast={showToast}
               landscape={isLandscape}
+              onToggleLandscape={toggleLandscape}
             />
           )}
 

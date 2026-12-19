@@ -1026,6 +1026,39 @@ input[type='range']::-webkit-slider-thumb:hover { transform: scale(1.15); }
 .demo-card-text p { font-size: 10px; line-height: 1.6; color: var(--muted); margin-top: 2px; }
 .demo-card .btn { flex: none; }
 
+/* ------------------------------ Update Dialog ------------------------------ */
+.upd-modal { width: min(520px, 100%); }
+.upd-close { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); flex: none; }
+.upd-close:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+.upd-version { display: flex; align-items: stretch; gap: 10px; margin: 20px 0 14px; }
+.upd-ver { flex: 1; min-width: 0; padding: 13px 14px; border-radius: 15px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); position: relative; }
+.upd-ver span { display: block; font-size: 10px; color: var(--muted); margin-bottom: 5px; }
+.upd-ver strong { display: block; font-family: var(--font-mono); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.upd-ver.to { background: linear-gradient(150deg, rgba(108, 140, 255, 0.16), rgba(108, 140, 255, 0.05)); border-color: rgba(108, 140, 255, 0.3); }
+.upd-ver.to strong { color: #b9c8ff; }
+.upd-ver em { position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 9px; color: var(--accent); background: rgba(108, 140, 255, 0.18); padding: 2px 6px; border-radius: 6px; }
+.upd-arrow { display: grid; place-items: center; color: var(--accent); flex: none; }
+.upd-proxy { display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-radius: 11px; background: rgba(79, 206, 166, 0.07); border: 1px solid rgba(79, 206, 166, 0.16); color: var(--mint); font-size: 11px; }
+.upd-proxy span { color: var(--muted); }
+.upd-proxy strong { font-weight: 650; color: var(--text-2); }
+.upd-live { margin-left: auto; font-style: normal; font-size: 9.5px; color: var(--mint); animation: updPulse 1.2s ease-in-out infinite; }
+@keyframes updPulse { 0%,100% { opacity: 0.5; } 50% { opacity: 1; } }
+.upd-notes { margin-top: 14px; padding: 12px 14px; border-radius: 13px; background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.05); max-height: 168px; overflow-y: auto; }
+.upd-notes-head { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 650; color: var(--text-2); margin-bottom: 7px; }
+.upd-notes ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+.upd-notes li { font-size: 10.5px; line-height: 1.55; color: var(--muted); }
+.upd-progress-wrap { margin-top: 14px; }
+.upd-progress-line { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-2); margin-bottom: 7px; }
+.upd-progress-line > span { display: inline-flex; align-items: center; gap: 6px; }
+.upd-progress-line strong { font-family: var(--font-mono); color: var(--accent); }
+.upd-progress { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.upd-progress > span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--violet)); transition: width 0.25s var(--ease); }
+.upd-done { display: flex; align-items: center; gap: 7px; margin-top: 14px; padding: 10px 12px; border-radius: 11px; background: rgba(79, 206, 166, 0.09); border: 1px solid rgba(79, 206, 166, 0.2); color: var(--mint); font-size: 11px; }
+.upd-error { display: flex; align-items: center; gap: 7px; margin-top: 14px; padding: 10px 12px; border-radius: 11px; background: rgba(255, 125, 120, 0.08); border: 1px solid rgba(255, 125, 120, 0.2); color: var(--red); font-size: 11px; }
+.upd-actions { display: flex; gap: 9px; justify-content: flex-end; margin-top: 18px; }
+.upd-actions .btn { min-width: 96px; }
+.upd-foot { font-size: 9.5px; color: var(--muted); margin-top: 12px; line-height: 1.5; }
+
 /* ------------------------------ Toast ------------------------------ */
 
 .toast-stack { position: fixed; z-index: 200; right: 22px; bottom: 22px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }

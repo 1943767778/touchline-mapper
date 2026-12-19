@@ -9,6 +9,7 @@ import LogsPage from './components/LogsPage.jsx';
 import SettingsPage from './components/SettingsPage.jsx';
 import MirrorOverlay from './components/MirrorOverlay.jsx';
 import ConnectModal from './components/ConnectModal.jsx';
+import UpdateDialog from './components/UpdateDialog.jsx';
 import { useInputEngine } from './lib/useInputEngine.js';
 import {
   DEFAULT_SETTINGS, DEMO_DEVICE, DEMO_TOUCH_STATUS, STORAGE_KEY, SETTINGS_KEY,
@@ -201,7 +202,7 @@ export default function App() {
       bridge.onUpdate((u) => {
         if (!u) return;
         setUpdateState((prev) => ({ ...prev, ...u }));
-        if (u.phase === 'available') showToast(`发现新版本 ${u.latest || ''}，到「设置 → 软件更新」下载`, 'info');
+        if (u.phase === 'available') showToast(`发现新版本 ${u.latest || ''}，已为你打开更新窗口`, 'info');
         else if (u.phase === 'downloaded') showToast('新版本已下载完成，点击「安装并重启」即可更新', 'success');
         else if (u.phase === 'error') addLog('error', '更新', u.error || '更新检查失败');
       }),
@@ -911,6 +912,13 @@ export default function App() {
         onConnected={onConnected}
         onDisconnect={onDisconnect}
         onUseDemo={onUseDemo}
+        showToast={showToast}
+      />
+
+      <UpdateDialog
+        updateState={updateState}
+        setUpdateState={setUpdateState}
+        bridge={bridge}
         showToast={showToast}
       />
 

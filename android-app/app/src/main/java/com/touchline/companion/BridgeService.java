@@ -48,6 +48,8 @@ public class BridgeService extends Service {
     public static final String EXTRA_DETAIL = "detail";
     /** MainActivity「启动桥接」显式触发的引导动作 */
     public static final String ACTION_BOOTSTRAP = "com.touchline.companion.BOOTSTRAP";
+    /** 轻量查询当前状态：只回报、不触发 su 授权，避免每次回到界面重复弹授权 */
+    public static final String ACTION_QUERY = "com.touchline.companion.QUERY";
 
     private static final String CHANNEL_ID = "touchline_bridge";
     private static final String DESC = "/data/local/tmp/touchline/touchlined";
@@ -115,9 +117,16 @@ public class BridgeService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        // 「启动桥接」按钮显式触发：即使还没有 AOA 接入，也要把 root/helper 引导跑一遍并回报进度。
-        if (intent != null && ACTION_BOOTSTRAP.equals(intent.getAction())) {
-            ensureRootAndHelper();
+        if (intent != null) {
+            String action = intent.getAction();
+            // 「启动桥接」按钮显式触发：即使还没有 AOA 接入，也要把 root/helper 引导跑一遍并回报进度。
+            if (ACTION_BOOTSTRAP.equals(action)) {
+                ensureRootAndHelper();
+            } else if (ACTION_QUERY.equals(action)) {
+                // 轻量状态回报：让界面即时显示当前链路状态，不触发 su 授权
+                boolean aoaLinked = aoa != null && aoa.isConnected();
+                postStatus("state: root=" + rootOk + " helper=" + helperOk + " aoa=" + aoaLinked);
+            }
         }
         return START_STICKY;
     }

@@ -12,7 +12,7 @@
 | `package.json` | `version` | 电脑端版本，`app.getVersion()` 读取 |
 | `android-app/app/build.gradle` | `versionName` / `versionCode` | 安卓伴侣版本，`versionCode` 每次 +1 |
 
-**两者必须保持同一个版本号**（如都改到 `1.0.1`）。Release 的 tag 用 `v` + 该版本号。
+**两者必须保持同一个版本号**（如都改到 `1.0.2`）。Release 的 tag 用 `v` + 该版本号。
 
 ## 每次发布的完整步骤（缺一不可）
 
@@ -73,3 +73,12 @@ curl -sS -L -r 0-64 -o /dev/null -w "APK HTTP %{http_code} size %{size_download}
 - 电脑端 `doCheckUpdate` 用 `bridge.updateCheck()` 的返回值直接落定 `phase`（`none` / `available` / `error`），并带 `checkedAt` 时间戳；另有 12 秒超时兜底强制结束 checking。
 - 安卓端 `UpdateManager.check()` 通过 `Listener` 回投 `none` / `available` / `error`，`MainActivity` 切回 UI 线程更新卡片。
 - 只有当前版本 `>=` 远端版本时才显示"已是最新版本"；这要求远端 Release 版本已随每次更新发布——即严格遵守上面的发布流程。
+
+## 发现新版本必须弹窗 + 一键更新
+
+检查到新版本时，不能只显示一行"发现新版本"文字或 toast 就结束——用户配置了下载代理就是要用它完成升级的。两端都必须：
+
+- **自动弹窗**：`phase === 'available'` 时弹出更新对话框，展示版本跃迁、更新说明与当前下载通道。
+- **一键更新**：对话框内「立即更新」直接走代理下载（`proxiedUrl`），实时显示进度；下载完成后就地出现「安装并重启」，无需跳转到设置页。
+- **免打扰**：点「稍后再说」后，同一版本在本次会话内不再重复弹窗（电脑端 sessionStorage，安卓端内存变量）。
+- **代理可见**：对话框明确展示当前通道（内置 / 自定义 / 直连），让下载代理的作用可见可感。

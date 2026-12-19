@@ -41,9 +41,23 @@ public final class UpdateManager {
     }
 
     private final Context app;
+    /** 最近一次检查到的发行说明（供更新弹窗展示） */
+    private volatile String latestNotes = "";
 
     public UpdateManager(Context c) {
         this.app = c.getApplicationContext();
+    }
+
+    /** 最近一次检查到的版本号（供更新弹窗展示） */
+    public String getCandidateVersion() { return candidateVersion(); }
+    /** 最近一次检查到的发行说明 */
+    public String getLatestNotes() { return latestNotes; }
+    /** 当前通道的可读名称，对标桌面端「下载代理」展示 */
+    public String getModeLabel() {
+        String m = getMode();
+        if ("direct".equals(m)) return "直连 GitHub";
+        if ("custom".equals(m)) return "自定义代理";
+        return "内置代理 ghgo.de5.net";
     }
 
     /* ------------------------- 设置持久化 ------------------------- */
@@ -136,6 +150,7 @@ public final class UpdateManager {
                     return;
                 }
                 JSONObject rel = new JSONObject(readText(conn.getInputStream()));
+                latestNotes = rel.optString("body", "");
                 String latest = String.valueOf(rel.optString("tag_name", "")).replaceFirst("^v", "");
                 JSONArray assets = rel.optJSONArray("assets");
                 String url = "", name = "";
